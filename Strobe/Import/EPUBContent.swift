@@ -10,8 +10,25 @@ struct EPUBContent {
     /// Where block elements (paragraphs, headings, list items) open or close,
     /// ascending. Words on either side of one never join as a number unit.
     var blockBreaks: [Int] = []
+    /// Where table cells end, and tables open and close, ascending; only
+    /// for a parse whose options read tables.
+    var cellEnds: [Int] = []
+    var tableStarts: [Int] = []
+    var tableEnds: [Int] = []
 
     nonisolated init() {}
+
+    /// What a parse reads. An EPUB's options are the default; a web page
+    /// skips more of its chrome and reads its tables.
+    nonisolated struct Options: Sendable {
+        var skippedTags: Set<String>
+        var blockTags: Set<String>
+        /// Elements that separate words without ending a block.
+        var spaceTags: Set<String> = []
+        var readsTables = false
+
+        static let epub = Options(skippedTags: EPUBContent.skippedTags, blockTags: EPUBContent.blockTags)
+    }
 
     nonisolated private static let tagPattern = try! NSRegularExpression(
         pattern: #"<!--[\s\S]*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>"#
@@ -33,7 +50,9 @@ struct EPUBContent {
     /// footer elements (``GutenbergBoilerplate``) are blanked when their
     /// text mentions it, along with the anchors and headings inside them;
     /// one left unclosed stays.
-    nonisolated static func parse(_ data: Data, removingGutenbergBoilerplate: Bool = false) -> EPUBContent {
+    nonisolated static func parse(
+        _ data: Data, options: Options = .epub, removingGutenbergBoilerplate: Bool = false
+    ) -> EPUBContent {
         let html = TextDecoding.decodeMarkup(data) as NSString
         var result = EPUBContent()
         var length = 0
@@ -42,6 +61,7 @@ struct EPUBContent {
         var heading: (tag: String, offset: Int)?
         var boilerplate: (tag: String, depth: Int, start: Int, anchors: [String], firstHeading: Int)?
         var boilerplateRegions: [(range: NSRange, anchors: [String], headings: Range<Int>)] = []
+        var inCell = false
 
         func append(_ text: String) {
             result.text.append(text)
@@ -86,10 +106,10 @@ struct EPUBContent {
 
             if !skipped.isEmpty {
                 if closing, skipped.last == name { skipped.removeLast() }
-                else if !closing, skippedTags.contains(name), !body.hasSuffix("/") { skipped.append(name) }
+                else if !closing, options.skippedTags.contains(name), !body.hasSuffix("/") { skipped.append(name) }
                 return
             }
-            if !closing, skippedTags.contains(name) {
+            if !closing, options.skippedTags.contains(name) {
                 if !body.hasSuffix("/") { skipped.append(name) }
                 return
             }
@@ -101,8 +121,17 @@ struct EPUBContent {
                 }
                 heading = nil
             }
-            if blockTags.contains(name) {
+            if options.readsTables, ["td", "th", "tr", "table"].contains(name) {
+                if inCell { result.cellEnds.append(length) }
+                inCell = !closing && (name == "td" || name == "th")
+                if name == "table" {
+                    if closing { result.tableEnds.append(length) } else { result.tableStarts.append(length) }
+                }
+            }
+            if options.blockTags.contains(name) {
                 result.blockBreaks.append(length)
+                append(" ")
+            } else if options.spaceTags.contains(name) {
                 append(" ")
             }
             guard !closing else { return }

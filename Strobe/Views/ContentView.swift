@@ -102,7 +102,17 @@ struct ContentView: View {
     /// Whether What's New can show: as for a sync question, which goes
     /// first when one is waiting.
     private var canShowWhatsNew: Bool {
-        canAskAboutSync && pendingSyncPrompt == nil
+        canAskAboutSync && pendingSyncPrompt == nil && !isProcessingImport && AppRouter.shared.pendingFiles.isEmpty
+    }
+
+    /// Whether files opened with Strobe can start importing: after the
+    /// welcome and any sync question, with no file picker, text entry, or
+    /// alert up.
+    private var canTakeOpenedFiles: Bool {
+        hasSeenTutorial && !showWelcome && pendingSyncPrompt == nil && !showTextInput && !isImporting
+            && documentPendingRename == nil && documentPendingDeletion == nil
+            && documentPendingCoverEdit == nil
+            && importError == nil && persistenceError == nil
     }
 
     var body: some View {
@@ -227,15 +237,24 @@ struct ContentView: View {
             }
         }
         .onOpenURL { url in
-            if let link = AppLink(url: url) {
+            if url.isFileURL {
+                AppRouter.shared.openFiles([url])
+            } else if let link = AppLink(url: url) {
                 AppRouter.shared.open(link)
             }
         }
-        // Links go to this window rather than opening another one.
+        // Links and opened files go to this window rather than opening
+        // another one.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         // Initial, for a request made while the app was launching.
         .onChange(of: AppRouter.shared.pendingLink, initial: true) {
             openPendingLink()
+        }
+        .onChange(of: AppRouter.shared.pendingFiles, initial: true) {
+            takeOpenedFiles()
+        }
+        .onChange(of: canTakeOpenedFiles) {
+            takeOpenedFiles()
         }
     }
 
@@ -330,9 +349,9 @@ struct ContentView: View {
 
     private var emptyLibraryMessage: String {
         #if os(macOS)
-        "Import an EPUB, PDF, or text file, or paste text to start reading. You can also drop a file here."
+        "Import an EPUB, PDF, Word, RTF, HTML, or text file, or paste text to start reading. You can also drop a file here."
         #else
-        "Import an EPUB, PDF, or text file, or paste text to start reading."
+        "Import an EPUB, PDF, Word, RTF, HTML, or text file, or paste text to start reading."
         #endif
     }
 
@@ -460,6 +479,23 @@ struct ContentView: View {
             showStatistics = false
             navigationPath = NavigationPath([ReaderRoute(document: document)])
         }
+    }
+
+    /// Imports the files opened with Strobe through the import queue, as a
+    /// drop's, on the library: a reader or book page closes, and so do
+    /// Settings, Statistics, and the duplicates review. A file opened on its
+    /// own opens once it's imported.
+    private func takeOpenedFiles() {
+        guard canTakeOpenedFiles, !AppRouter.shared.pendingFiles.isEmpty else { return }
+        let urls = AppRouter.shared.takePendingFiles()
+        navigationPath = NavigationPath()
+        showSettings = false
+        showStatistics = false
+        isReviewingDuplicates = false
+        for url in urls {
+            importQueue.enqueue(OpenedFile.item(for: url, opensAfterImport: urls.count == 1))
+        }
+        startNextImport()
     }
 
     // MARK: - Review prompt
@@ -652,6 +688,7 @@ extension ContentView {
     private func importDocument(_ item: ImportQueue.Item) {
         let url = item.url
         let deleteAfterImport = item.deleteAfterImport
+        let opensAfterImport = item.opensAfterImport
         let isSecurityScoped = url.startAccessingSecurityScopedResource()
 
         let bookmarkData: Data
@@ -736,6 +773,11 @@ extension ContentView {
                 document.setCover(extracted.result.coverImage)
                 modelContext.insert(document)
                 try modelContext.save()
+                // Only when it's the batch's one file and the library is
+                // still showing.
+                if opensAfterImport, importQueue.queuedCount == 1, navigationPath.isEmpty {
+                    navigationPath.append(document)
+                }
             } catch is CancellationError {
                 // User cancelled — no alert.
             } catch {

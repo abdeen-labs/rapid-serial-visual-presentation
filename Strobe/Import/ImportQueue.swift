@@ -12,11 +12,13 @@ nonisolated struct ImportQueue {
         let url: URL
         /// A drop's private copy, deleted once it's imported or abandoned.
         let deleteAfterImport: Bool
+        /// A file opened with Strobe on its own, which opens once imported.
+        var opensAfterImport = false
     }
 
     /// A file that didn't make it into the library.
     nonisolated enum Failure: Equatable, Sendable {
-        /// A dropped file that isn't a PDF, EPUB, or text file.
+        /// A dropped file that isn't a PDF, EPUB, Word, RTF, HTML, or text file.
         case unsupported(fileName: String?)
         /// A dropped file whose contents couldn't be loaded.
         case unreadable(fileName: String?)
@@ -143,9 +145,9 @@ extension ImportQueue.Failure {
     nonisolated var message: String {
         switch self {
         case .unsupported(let fileName?):
-            "\"\(fileName)\" isn't a supported file type. Drop a PDF, EPUB, or text file."
+            "\"\(fileName)\" isn't a supported file type. Drop a PDF, EPUB, Word, RTF, HTML, or text file."
         case .unsupported(nil):
-            "That file isn't a supported type. Drop a PDF, EPUB, or text file."
+            "That file isn't a supported type. Drop a PDF, EPUB, Word, RTF, HTML, or text file."
         case .unreadable(let fileName?):
             "Couldn't read \"\(fileName)\"."
         case .unreadable(nil):
@@ -159,9 +161,9 @@ extension ImportQueue.Failure {
     nonisolated var line: String {
         switch self {
         case .unsupported(let fileName?):
-            "\(fileName): not a PDF, EPUB, or text file."
+            "\(fileName): not a PDF, EPUB, Word, RTF, HTML, or text file."
         case .unsupported(nil):
-            "One file isn't a PDF, EPUB, or text file."
+            "One file isn't a PDF, EPUB, Word, RTF, HTML, or text file."
         case .unreadable(let fileName?):
             "\(fileName): couldn't be read."
         case .unreadable(nil):

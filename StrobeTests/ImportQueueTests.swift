@@ -69,13 +69,13 @@ struct ImportQueueTests {
     @Test func theBatchWaitsForDropsStillLoading() {
         var queue = ImportQueue()
         let generation = queue.beginLoading(2)
-        _ = queue.receive(.rejected(.unsupported(fileName: "a.docx")), from: generation)
+        _ = queue.receive(.rejected(.unsupported(fileName: "a.xlsx")), from: generation)
 
         let early = queue.finishBatch()
         #expect(early == nil)
         #expect(queue.failures.count == 1)
 
-        _ = queue.receive(.rejected(.unsupported(fileName: "b.docx")), from: generation)
+        _ = queue.receive(.rejected(.unsupported(fileName: "b.xlsx")), from: generation)
         let report = queue.finishBatch()
         #expect(report?.title == "Couldn't Import Files")
         #expect(queue.failures.isEmpty)
@@ -83,7 +83,7 @@ struct ImportQueueTests {
 
     @Test func theBatchWaitsForWaitingFiles() {
         var queue = ImportQueue()
-        queue.record(.unsupported(fileName: "a.docx"))
+        queue.record(.unsupported(fileName: "a.xlsx"))
         queue.enqueue(Self.item("b.epub"))
 
         let early = queue.finishBatch()
@@ -166,11 +166,11 @@ struct ImportQueueTests {
     @Test func aLoneUnsupportedDropNamesTheFile() {
         var queue = ImportQueue()
         let generation = queue.beginLoading(1)
-        _ = queue.receive(.rejected(.unsupported(fileName: "notes.docx")), from: generation)
+        _ = queue.receive(.rejected(.unsupported(fileName: "notes.xlsx")), from: generation)
 
         let report = queue.finishBatch()
         #expect(report?.title == "Couldn't Import File")
-        #expect(report?.message == "\"notes.docx\" isn't a supported file type. Drop a PDF, EPUB, or text file.")
+        #expect(report?.message == "\"notes.xlsx\" isn't a supported file type. Drop a PDF, EPUB, Word, RTF, HTML, or text file.")
     }
 
     @Test func oneFailureAmongSeveralIsListed() {
@@ -185,7 +185,7 @@ struct ImportQueueTests {
     @Test func severalFailuresAreListedTogether() {
         let report = ImportQueue.report(
             for: [
-                .unsupported(fileName: "a.docx"),
+                .unsupported(fileName: "a.xlsx"),
                 .failed(fileName: "b.epub", message: "This EPUB is DRM-protected."),
             ],
             fileCount: 5
@@ -194,21 +194,21 @@ struct ImportQueueTests {
         #expect(report?.message == """
             2 of 5 files couldn't be imported.
 
-            a.docx: not a PDF, EPUB, or text file.
+            a.xlsx: not a PDF, EPUB, Word, RTF, HTML, or text file.
             b.epub: This EPUB is DRM-protected.
             """)
     }
 
     @Test func allFailingSaysNone() {
         let report = ImportQueue.report(
-            for: [.unsupported(fileName: "a.docx"), .unsupported(fileName: nil)],
+            for: [.unsupported(fileName: "a.xlsx"), .unsupported(fileName: nil)],
             fileCount: 2
         )
         #expect(report?.message == """
             None of the 2 files could be imported.
 
-            a.docx: not a PDF, EPUB, or text file.
-            One file isn't a PDF, EPUB, or text file.
+            a.xlsx: not a PDF, EPUB, Word, RTF, HTML, or text file.
+            One file isn't a PDF, EPUB, Word, RTF, HTML, or text file.
             """)
     }
 

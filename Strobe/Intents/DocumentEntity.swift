@@ -54,6 +54,8 @@ extension DocumentEntity {
         switch document.kind {
         case .epub: symbolName = "book.closed"
         case .pdf: symbolName = "doc.richtext"
+        case .word, .richText: symbolName = "doc.text"
+        case .html: symbolName = "chevron.left.forwardslash.chevron.right"
         case .text: symbolName = "doc.plaintext"
         case .web: symbolName = "globe"
         }

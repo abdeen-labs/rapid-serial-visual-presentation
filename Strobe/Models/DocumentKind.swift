@@ -4,6 +4,9 @@ import Foundation
 nonisolated enum DocumentKind: Equatable {
     case epub
     case pdf
+    case word
+    case richText
+    case html
     case text
     case web
 
@@ -19,6 +22,11 @@ nonisolated enum DocumentKind: Equatable {
         switch (fileName as NSString).pathExtension.lowercased() {
         case "epub": self = .epub
         case "pdf": self = .pdf
+        case "docx": self = .word
+        case "rtf", "rtfd": self = .richText
+        case "html", "htm", "xhtml", "xht", "xhtm": self = .html
+        // A saved web page.
+        case "webarchive": self = .web
         default: self = .text
         }
     }
@@ -27,6 +35,9 @@ nonisolated enum DocumentKind: Equatable {
         switch self {
         case .epub: "EPUB"
         case .pdf: "PDF"
+        case .word: "DOCX"
+        case .richText: "RTF"
+        case .html: "HTML"
         case .text: "TEXT"
         case .web: "WEB"
         }

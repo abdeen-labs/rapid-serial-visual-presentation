@@ -68,7 +68,7 @@ struct WelcomeView: View {
         let bringReading = WelcomeFeature(
             symbol: "books.vertical",
             title: "Bring Your Reading",
-            detail: "Import EPUB, PDF, and text files, or paste text."
+            detail: "Import EPUB, PDF, Word, RTF, HTML, and text files, or paste text."
         )
         #if os(macOS)
         return [
