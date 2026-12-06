@@ -29,6 +29,8 @@ nonisolated enum WhatsNew {
         case readAloudInBackground
         /// An iPhone or iPad rather than a Mac.
         case iOSDevice
+        /// A Mac.
+        case mac
     }
 
     struct Release: Hashable, Sendable, Identifiable {
@@ -50,6 +52,44 @@ nonisolated enum WhatsNew {
 
     /// Every release, newest first.
     static let releases: [Release] = [
+        Release(version: "3.9", items: [
+            Item(
+                symbol: "doc.richtext",
+                title: "Word, Rich Text, and HTML",
+                detail: "Import Word documents, rich text, and saved web pages. Headings become chapters, and menus, comments, and deleted text stay out of the words."
+            ),
+            Item(
+                symbol: "link",
+                title: "Add an Article by Link",
+                detail: "Add Article, in the library's add menu, takes a link and adds the article, as sharing it from Safari does."
+            ),
+            Item(
+                symbol: "arrow.up.forward.app",
+                title: "Open With Strobe",
+                detail: "Open a file with Strobe from Files, Finder, or another app's share sheet, and it's imported and ready to read."
+            ),
+            Item(
+                symbol: "person",
+                title: "Authors",
+                detail: "A book's page shows its author, and searching the library finds books by author. Change it with Edit Author in a book's menu. Authors sync with iCloud."
+            ),
+            Item(
+                symbol: "globe",
+                title: "Older Text Files",
+                detail: "Text files saved in older encodings, such as Japanese, Chinese, Korean, Arabic, and Western European ones, now read correctly."
+            ),
+            Item(
+                symbol: "scissors",
+                title: "Project Gutenberg Books",
+                detail: "Project Gutenberg books you import now start at the book itself, without the header and the license."
+            ),
+            Item(
+                symbol: "cursorarrow",
+                title: "Pointer Out of the Way",
+                detail: "The pointer hides while words play and comes back when you move it.",
+                requirement: .mac
+            ),
+        ]),
         Release(version: "3.8", items: [
             Item(
                 symbol: "book.closed",

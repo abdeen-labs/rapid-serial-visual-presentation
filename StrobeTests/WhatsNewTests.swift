@@ -246,4 +246,9 @@ struct WhatsNewTests {
         let background = try #require(WhatsNew.releases.flatMap(\.items).first { $0.title == "Listen in the Background" })
         #expect(background.requirement == .readAloudInBackground)
     }
+
+    @Test func hidingThePointerOnlyShowsOnAMac() throws {
+        let pointer = try #require(WhatsNew.releases.flatMap(\.items).first { $0.title == "Pointer Out of the Way" })
+        #expect(pointer.requirement == .mac)
+    }
 }

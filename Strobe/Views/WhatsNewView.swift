@@ -94,6 +94,7 @@ extension WhatsNew.Requirement {
         case .readAloud: KokoroVoiceModel.isSupported
         case .readAloudInBackground: KokoroVoiceModel.isSupported && KokoroVoiceModel.rendersInBackground
         case .iOSDevice: Self.isiOSDevice
+        case .mac: !Self.isiOSDevice
         }
     }
 
