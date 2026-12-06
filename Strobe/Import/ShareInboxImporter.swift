@@ -98,7 +98,7 @@ final class ShareInboxImporter {
     /// The document for `item`, whose text `prepared` holds. Add Article
     /// (``WebArticleLoader``) adds its articles this way too.
     static func makeDocument(for item: SharedItem, from prepared: TextImport.Prepared, wordsPerMinute: Int) -> Document {
-        TextImport.makeDocument(
+        let document = TextImport.makeDocument(
             from: prepared,
             title: item.title,
             // A page keeps its address, which the library labels WEB.
@@ -107,6 +107,8 @@ final class ShareInboxImporter {
             dateAdded: item.dateShared,
             wordsPerMinute: wordsPerMinute
         )
+        document.author = AuthorNames.webByline(item.author)
+        return document
     }
 
     /// The text to add for `item`. A page's article is cleaned like a text

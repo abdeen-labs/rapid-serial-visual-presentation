@@ -27,6 +27,10 @@ nonisolated struct ImportResult {
     /// image, or a PDF's first page when it looks like a cover. Nil
     /// otherwise, which keeps the generated cover.
     var coverImage: Data? = nil
+    /// Who wrote it, as one line (``AuthorNames``): from an EPUB's creators,
+    /// a PDF's author attribute, or Markdown front matter. Nil when the file
+    /// doesn't say, or says only junk.
+    var author: String? = nil
 }
 
 /// Routes document files to the appropriate extractor based on file type.
@@ -174,7 +178,7 @@ enum DocumentImportPipeline {
             try Task.checkCancellation()
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
-                sourceType: .pdf, title: result.title, coverImage: result.coverImage
+                sourceType: .pdf, title: result.title, coverImage: result.coverImage, author: result.author
             )
         case .epub:
             let result = try EPUBTextExtractor.extractWordsAndChapters(from: url, cleaningLevel: cleaningLevel)
@@ -184,7 +188,7 @@ enum DocumentImportPipeline {
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
                 sourceType: .epub, title: result.title, blockEnds: result.blockEnds,
-                coverImage: result.coverImage
+                coverImage: result.coverImage, author: result.author
             )
         case .plainText:
             // Line ends are made plain first: the cleaner splits at every
@@ -216,7 +220,8 @@ enum DocumentImportPipeline {
             try Task.checkCancellation()
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
-                sourceType: .markdown, title: result.title, blockEnds: result.blockEnds
+                sourceType: .markdown, title: result.title, blockEnds: result.blockEnds,
+                author: result.author
             )
         case .docx:
             let result = try DOCXTextExtractor.extractWordsAndChapters(from: url)

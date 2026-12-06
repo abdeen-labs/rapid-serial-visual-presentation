@@ -208,11 +208,13 @@ struct ReaderView: View {
         }
     }
 
-    /// Gives Now Playing the document's title and cover, as they stand.
+    /// Gives Now Playing the document's title, author, and cover, as they
+    /// stand.
     private func updateNowPlayingItem() {
         readAloud.nowPlayingItem = ReadAloudNowPlaying.Item(
             id: document.id,
             title: document.title,
+            author: document.author,
             cover: DocumentCover(document: document),
             coverFingerprint: document.coverFingerprint
         )
@@ -409,6 +411,10 @@ struct ReaderView: View {
         }
         // What Now Playing shows while a voice reads, renamed or not.
         .onChange(of: document.title, initial: true) {
+            updateNowPlayingItem()
+        }
+        // Its author can change too, as from another device.
+        .onChange(of: document.author) {
             updateNowPlayingItem()
         }
         // Now Playing draws the cover once, so it waits for the book's own

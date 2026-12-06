@@ -13,7 +13,7 @@ import AppKit
 /// keys go.
 ///
 /// One reader has it at a time, the last to start reading aloud
-/// (``show(_:isPlaying:for:)``). It shows the document's title and cover,
+/// (``show(_:isPlaying:for:)``). It shows the document's title, author, and cover,
 /// playing or paused, until that reader lets go (``release(_:)``), as when
 /// it closes or stops reading aloud; the controls are then turned off.
 ///
@@ -28,6 +28,8 @@ final class ReadAloudNowPlaying {
         /// The document's.
         var id: UUID
         var title: String
+        /// Who wrote it, shown as the artist.
+        var author: String? = nil
         var cover: DocumentCover
         /// Which cover it is (`Document.coverFingerprint`), so a changed
         /// one is drawn again.
@@ -54,6 +56,9 @@ final class ReadAloudNowPlaying {
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
+        if let author = item.author {
+            info[MPMediaItemPropertyArtist] = author
+        }
         if let artwork = artwork(for: item) {
             info[MPMediaItemPropertyArtwork] = artwork
         }

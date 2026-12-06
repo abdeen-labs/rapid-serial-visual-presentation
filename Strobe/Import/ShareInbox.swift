@@ -20,6 +20,12 @@ nonisolated struct SharedItem: Codable, Identifiable, Equatable {
     var text: String
     /// The page the text came from, if any.
     var sourceURL: URL?
+    /// The article's byline as the page gave it, names separated by
+    /// semicolons; the app cleans it (`AuthorNames.webByline`). Nil for a
+    /// selection or text, and in items from an extension that didn't look:
+    /// optional, so an app and an extension of different versions still
+    /// read each other's items.
+    var author: String? = nil
     var dateShared = Date()
 }
 
@@ -32,20 +38,27 @@ nonisolated extension SharedItem {
         static let text = "text"
         static let url = "url"
         static let isSelection = "isSelection"
+        static let byline = "byline"
     }
 
+    /// The most of a byline kept; real ones are far shorter.
+    static let maxBylineLength = 500
+
     /// The item for what `ArticleExtractor.js` found on a page: the
-    /// person's selection if they made one, or else the page's article.
-    /// Nil when it found no words.
+    /// person's selection if they made one, or else the page's article
+    /// with its byline. A selection may be anyone's words, such as a
+    /// comment's, so it takes no byline. Nil when it found no words.
     init?(pageResults results: [String: Any]) {
         guard let text = results[PageKey.text] as? String,
               ApproximateWordCount.of(text) > 0 else { return nil }
         let isSelection = results[PageKey.isSelection] as? Bool ?? false
+        let byline = Self.collapsingWhitespace(results[PageKey.byline] as? String ?? "")
         self.init(
             source: isSelection ? .text : .webPage,
             title: Self.collapsingWhitespace(results[PageKey.title] as? String ?? ""),
             text: text,
-            sourceURL: (results[PageKey.url] as? String).flatMap(Self.webURL(from:))
+            sourceURL: (results[PageKey.url] as? String).flatMap(Self.webURL(from:)),
+            author: isSelection || byline.isEmpty ? nil : String(byline.prefix(Self.maxBylineLength))
         )
     }
 

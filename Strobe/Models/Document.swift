@@ -40,6 +40,13 @@ final class Document {
     /// It says whether the cover changed without reading the image: sync
     /// compares it, and the widget's thumbnail is named for it.
     var coverFingerprint: String? = nil
+    /// Who wrote it, as one line (``AuthorNames``): "Jane Austen", "Neil
+    /// Gaiman and Terry Pratchett". Kept at import from an EPUB's creators,
+    /// a PDF's author attribute, Markdown front matter, or a web article's
+    /// byline, and changed with Edit Author. Nil when unknown, as for every
+    /// document imported before authors were kept: Strobe keeps no copy of
+    /// the file to read it from again. Synced like the title.
+    var author: String? = nil
     var chapters: [Chapter]
     var currentWordIndex: Int
     /// The furthest word index ever reached, used for progress display only —

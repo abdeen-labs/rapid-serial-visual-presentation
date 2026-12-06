@@ -13,6 +13,8 @@ nonisolated struct LocalDocumentSnapshot: Equatable {
     var isOpen = false
     /// `Document.coverFingerprint`: nil without a cover.
     var coverFingerprint: String? = nil
+    /// `Document.author`: nil without one.
+    var author: String? = nil
 }
 
 /// What reconciliation found for iCloud sync to do.
@@ -30,6 +32,10 @@ nonisolated struct ReconcilePlan: Equatable {
     /// one: a merged copy's cover, kept by the book it merges into when that
     /// one has none.
     var coverHandoffs: [UUID: UUID] = [:]
+    /// Authors to hand over the same way, by the document that takes one:
+    /// a merged copy's author, kept by the book it merges into when that
+    /// one has none.
+    var authorHandoffs: [UUID: UUID] = [:]
 }
 
 /// What this device knows about its library in iCloud: each document's
@@ -96,6 +102,10 @@ nonisolated struct CloudSyncLedger: Codable {
         /// books not yet in iCloud, and for entries from builds before covers
         /// synced, which `reconcile` counts as having no cover in iCloud.
         var syncedCover: String?
+        /// The author iCloud has, as a ``SyncedAuthor``. Nil for books not
+        /// yet in iCloud, and for entries from builds before authors synced,
+        /// which `reconcile` counts as having no author in iCloud.
+        var syncedAuthor: String?
     }
 
     /// `CKSyncEngine`'s own state: change tokens and pending changes.
@@ -145,6 +155,10 @@ nonisolated struct CloudSyncLedger: Codable {
     /// past them, so they're fetched once on their own (`LibrarySync`).
     /// Nil, as an older ledger decodes, counts as not yet.
     var hasFetchedCovers: Bool?
+    /// Whether this ledger's fetches have taken in every book's author, as
+    /// `hasFetchedCovers` does for covers (`LibrarySync.catchUpOnAuthors`).
+    /// Nil, as an older ledger decodes, counts as not yet.
+    var hasFetchedAuthors: Bool?
 
     /// A book from iCloud this device couldn't take in. The engine's change
     /// token has moved past its record, so it's fetched again directly.
@@ -279,11 +293,16 @@ nonisolated struct CloudSyncLedger: Codable {
         // covers synced, or by a record without a cover: iCloud has none.
         // No build before covers kept one either, so a first launch sends
         // nothing, and a cover set here since (while sync was off, say) is
-        // sent like any other.
+        // sent like any other. The same goes for authors, which no build
+        // kept before they synced; one iCloud has from another device all
+        // the same comes in with the author catch-up.
         for document in snapshots.values {
             let key = document.id.uuidString
             if entries[key]?.bookSystemFields != nil, entries[key]?.syncedCover == nil {
                 entries[key]?.syncedCover = SyncedCover.noCover
+            }
+            if entries[key]?.bookSystemFields != nil, entries[key]?.syncedAuthor == nil {
+                entries[key]?.syncedAuthor = SyncedAuthor.noAuthor
             }
         }
 
@@ -340,6 +359,13 @@ nonisolated struct CloudSyncLedger: Codable {
                     snapshots[keeperID]?.coverFingerprint = cover
                     plan.coverHandoffs[keeperID] = id
                 }
+                // Its author too, in the same way.
+                if case .mergedInto = removal, let keeperID,
+                   let author = document.author,
+                   let keeper = snapshots[keeperID], keeper.author == nil {
+                    snapshots[keeperID]?.author = author
+                    plan.authorHandoffs[keeperID] = id
+                }
                 plan.removals.append(id)
                 snapshots[id] = nil
             }
@@ -368,7 +394,8 @@ nonisolated struct CloudSyncLedger: Codable {
             guard entry.removal == nil else { continue }
             entry.hasLocalDocument = true
             if entry.bookSystemFields == nil || entry.syncedTitle != document.title
-                || Self.coverChanged(entry, coverFingerprint: document.coverFingerprint) {
+                || Self.coverChanged(entry, coverFingerprint: document.coverFingerprint)
+                || Self.authorChanged(entry, author: document.author) {
                 plan.saves.append(CloudRecordKey(.book, document.id))
             }
             if entry.stateSystemFields == nil || entry.syncedState?.position != document.position {
@@ -471,7 +498,9 @@ nonisolated struct CloudSyncLedger: Codable {
     /// in iCloud imported on different devices before either reached
     /// iCloud, as when two devices with the same book turn on sync at about
     /// the same time. See `duplicateRemovals`. Copies need the same title
-    /// and words. Grouping uses the hashes the ledger keeps for books in
+    /// and words. The author doesn't count: a copy imported by a build that
+    /// didn't keep authors, or one whose author was edited, is still the
+    /// same book. Grouping uses the hashes the ledger keeps for books in
     /// iCloud, so no words are read.
     private mutating func markDuplicates(among documents: [UUID: LocalDocumentSnapshot]) {
         var groups: [[String]: [SyncedCopy]] = [:]
@@ -618,6 +647,72 @@ nonisolated struct CloudSyncLedger: Codable {
         return toTake
     }
 
+    // MARK: Authors
+
+    /// Whether a document's author differs from the one iCloud has. None
+    /// remembered isn't a change until `reconcile` counts it as no author.
+    static func authorChanged(_ entry: Entry, author: String?) -> Bool {
+        guard let synced = entry.syncedAuthor else { return false }
+        return synced != SyncedAuthor.of(author)
+    }
+
+    /// Whether the document's author differs from the one iCloud has, so its
+    /// book record sends it.
+    func authorChanged(_ id: UUID, author: String?) -> Bool {
+        entry(for: id).map { Self.authorChanged($0, author: author) } ?? false
+    }
+
+    /// Whether to take the author a fetched book record carries, `remote`
+    /// (a ``SyncedAuthor``; nil when the record doesn't say), for a book
+    /// here whose author is `localAuthor`: it differs, and no author changed
+    /// here waits to be sent. As with titles and covers, a change made here
+    /// and not yet sent wins over iCloud's, and is sent over it. With no
+    /// author remembered (a ledger that started over, or a new book),
+    /// nothing here counts as changed, so iCloud's is taken.
+    func takesAuthor(_ remote: String?, for id: UUID, localAuthor: String?) -> Bool {
+        guard let remote else { return false }
+        let local = SyncedAuthor.of(localAuthor)
+        guard remote != local else { return false }
+        guard let synced = entry(for: id)?.syncedAuthor else { return true }
+        return synced == local
+    }
+
+    /// Takes in the author a fetched book record carries, for a book here,
+    /// after `receiveBook`, and records it as iCloud's. Returns whether the
+    /// document takes it (`takesAuthor`); otherwise an author changed here
+    /// is compared with it, and sent. A record that doesn't say changes
+    /// nothing.
+    mutating func receiveAuthor(_ remote: String?, for id: UUID, localAuthor: String?) -> Bool {
+        guard let remote else { return false }
+        let takes = takesAuthor(remote, for: id, localAuthor: localAuthor)
+        entries[id.uuidString]?.syncedAuthor = remote
+        return takes
+    }
+
+    /// Whether every book's author is still to be fetched once: a full
+    /// fetch has finished, but under a build that didn't read authors.
+    var needsAuthorCatchUp: Bool {
+        hasFetchedEverything && hasFetchedAuthors != true
+    }
+
+    /// Takes in authors the catch-up fetched (``SyncedAuthor`` values by
+    /// document), as `receiveAuthor` takes in a fetched change, for the
+    /// books here that are in iCloud and staying. `localAuthors` holds those
+    /// documents' authors as ``SyncedAuthor`` values. Returns the authors to
+    /// take. Others are passed over, so the catch-up never adds or removes
+    /// a book.
+    mutating func receiveCaughtUpAuthors(_ authors: [UUID: String], localAuthors: [UUID: String]) -> [UUID: String] {
+        var toTake: [UUID: String] = [:]
+        for (id, remote) in authors {
+            guard let local = localAuthors[id], let entry = entry(for: id), entry.hasLocalDocument,
+                  entry.removal == nil, entry.bookSystemFields != nil, !isPendingDelete(id) else { continue }
+            if receiveAuthor(remote, for: id, localAuthor: SyncedAuthor.documentAuthor(local)) {
+                toTake[id] = remote
+            }
+        }
+        return toTake
+    }
+
     /// Takes in a reading state record. `local` is the document's current
     /// position, or nil when its book hasn't arrived; the state then waits
     /// in the ledger for it. Returns the position the document should show,
@@ -693,15 +788,16 @@ nonisolated struct CloudSyncLedger: Codable {
         entries[id.uuidString]?.contentHash = contentHash
     }
 
-    /// Records a save iCloud confirmed. `title`, `state`, and `cover` (a
-    /// ``SyncedCover`` fingerprint) are the values the saved record
-    /// carries; nil for one it doesn't.
+    /// Records a save iCloud confirmed. `title`, `state`, `cover` (a
+    /// ``SyncedCover`` fingerprint), and `author` (a ``SyncedAuthor``) are
+    /// the values the saved record carries; nil for one it doesn't.
     mutating func confirmSaved(
         _ record: CloudRecordKey,
         systemFields: Data,
         title: String?,
         state: StampedReadingPosition?,
-        cover: String? = nil
+        cover: String? = nil,
+        author: String? = nil
     ) {
         let key = record.documentID.uuidString
         // Deleted here while the save was in flight: the deletion follows.
@@ -714,6 +810,7 @@ nonisolated struct CloudSyncLedger: Codable {
             }
             if let title { entry.syncedTitle = title }
             if let cover { entry.syncedCover = cover }
+            if let author { entry.syncedAuthor = author }
         case .state:
             entry.stateSystemFields = systemFields
             if let state {
@@ -742,6 +839,7 @@ nonisolated struct CloudSyncLedger: Codable {
             entry.bookSystemFields = nil
             entry.syncedTitle = nil
             entry.syncedCover = nil
+            entry.syncedAuthor = nil
         case .state:
             entry.stateSystemFields = nil
             entry.syncedState = nil

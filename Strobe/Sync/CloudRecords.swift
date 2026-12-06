@@ -65,12 +65,21 @@ nonisolated enum CloudSyncSchema {
         /// Older builds don't read it, and only send the keys they set, so
         /// they leave it as it is.
         static let coverFingerprint = "coverFingerprint"
+        /// Who wrote the book, as the one line `Document.author` holds, or
+        /// ``SyncedAuthor/noAuthor`` for a book without one. A string rather
+        /// than a list, so it can hold the empty "no author" and stays as
+        /// the person typed it. Absent from records written by builds that
+        /// didn't keep authors, and from a rename's or a cover's update, so
+        /// a record without it says nothing about the author. Older builds
+        /// don't read it, and only send the keys they set, so they leave it
+        /// as it is; it needs no new `bookFormat`.
+        static let author = "author"
 
         /// Every field. `CloudSchemaSeed` sets them all; a new field goes
         /// here too.
         static let all = [
             format, title, fileName, dateAdded, wordCount, chapters, chaptersAsset,
-            contentHash, words, complexity, blockEnds, coverImage, coverFingerprint,
+            contentHash, words, complexity, blockEnds, coverImage, coverFingerprint, author,
         ]
     }
 
@@ -145,7 +154,8 @@ nonisolated enum CloudSchemaSeed {
             wordCount: 1,
             chapters: chapters,
             contentHash: ContentFingerprint.of(words),
-            coverFingerprint: ContentFingerprint.of(cover)
+            coverFingerprint: ContentFingerprint.of(cover),
+            author: "Strobe"
         ).write(to: book)
         book[CloudSyncSchema.BookField.words] = try asset(words, named: "words")
         book[CloudSyncSchema.BookField.complexity] = try asset(ComplexityStorage.encode([0.5]), named: "complexity")
@@ -310,6 +320,9 @@ nonisolated struct BookRecordFields: Equatable {
     /// one, or nil when the record doesn't say (written before covers could
     /// change).
     var coverFingerprint: String? = nil
+    /// The author, ``SyncedAuthor/noAuthor`` for a book without one, or nil
+    /// when the record doesn't say (written before authors were kept).
+    var author: String? = nil
 
     /// Writes every field. Encrypted, so with Advanced Data Protection only
     /// the user's devices can read them. (Assets are always encrypted.)
@@ -323,6 +336,9 @@ nonisolated struct BookRecordFields: Equatable {
         record.encryptedValues[Field.contentHash] = contentHash
         if let coverFingerprint {
             record.encryptedValues[Field.coverFingerprint] = coverFingerprint
+        }
+        if let author {
+            record.encryptedValues[Field.author] = author
         }
         // Longer lists go in `chaptersAsset`; see `BookUpload`.
         if let chapterData = try? JSONEncoder().encode(chapters),
@@ -339,7 +355,8 @@ nonisolated struct BookRecordFields: Equatable {
         chapters: [Chapter],
         contentHash: String,
         format: Int64 = CloudSyncSchema.bookFormat,
-        coverFingerprint: String? = nil
+        coverFingerprint: String? = nil,
+        author: String? = nil
     ) {
         self.title = title
         self.fileName = fileName
@@ -349,6 +366,7 @@ nonisolated struct BookRecordFields: Equatable {
         self.contentHash = contentHash
         self.format = format
         self.coverFingerprint = coverFingerprint
+        self.author = author
     }
 
     init?(record: CKRecord) {
@@ -369,8 +387,22 @@ nonisolated struct BookRecordFields: Equatable {
             chapters: chapters,
             contentHash: contentHash,
             format: record.encryptedValues[Field.format] as? Int64 ?? CloudSyncSchema.bookFormat,
-            coverFingerprint: Self.coverFingerprint(in: record)
+            coverFingerprint: Self.coverFingerprint(in: record),
+            author: Self.author(in: record)
         )
+    }
+
+    /// The author alone (a ``SyncedAuthor``), from a record that may carry
+    /// only changed fields. Nil when the record doesn't say.
+    static func author(in record: CKRecord) -> String? {
+        record.encryptedValues[CloudSyncSchema.BookField.author] as? String
+    }
+
+    /// Writes an author changed on a book already in iCloud, nil for one
+    /// removed. Only this key changes, so the rest of the record stays as
+    /// it is.
+    static func writeAuthor(_ author: String?, to record: CKRecord) {
+        record.encryptedValues[CloudSyncSchema.BookField.author] = SyncedAuthor.of(author)
     }
 
     /// The title alone, from a record that may carry only changed fields.
@@ -412,6 +444,35 @@ nonisolated enum SyncedCover {
     /// The cover of a document whose `coverFingerprint` is `fingerprint`.
     static func of(_ fingerprint: String?) -> String {
         fingerprint ?? noCover
+    }
+}
+
+/// A document's author as sync compares it: the line `Document.author`
+/// holds, or ``noAuthor``.
+nonisolated enum SyncedAuthor {
+    /// A book without an author, in records and the ledger. A record with
+    /// no author at all says nothing about it; a ledger entry with none
+    /// counts as this once its book is in iCloud.
+    static let noAuthor = ""
+
+    /// The synced form of a document's `author`.
+    static func of(_ author: String?) -> String {
+        author ?? noAuthor
+    }
+
+    /// The `Document.author` a synced author stands for.
+    static func documentAuthor(_ synced: String) -> String? {
+        synced == noAuthor ? nil : synced
+    }
+
+    /// The document and synced author a book record carries, as the author
+    /// catch-up fetches them (`LibrarySync.catchUpOnAuthors`). Nil for a
+    /// record that isn't a book's, or doesn't say.
+    static func fetched(from record: CKRecord) -> (documentID: UUID, author: String)? {
+        guard record.recordType == CloudSyncSchema.RecordType.book,
+              let key = CloudRecordKey(recordID: record.recordID), key.kind == .book,
+              let author = BookRecordFields.author(in: record) else { return nil }
+        return (key.documentID, author)
     }
 }
 

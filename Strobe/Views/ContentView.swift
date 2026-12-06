@@ -42,6 +42,8 @@ struct ContentView: View {
     @State private var documentPendingRename: Document?
     /// The document whose cover is being edited (`CoverEditor`).
     @State private var documentPendingCoverEdit: Document?
+    /// The document whose author is being edited (`AuthorEditor`).
+    @State private var documentPendingAuthorEdit: Document?
     @State private var renameText = ""
     @State private var searchText = ""
     @State private var isDropTargeted = false
@@ -79,7 +81,7 @@ struct ContentView: View {
         }
         let query = trimmedSearchText
         guard !query.isEmpty else { return result }
-        return result.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        return result.filter { $0.matchesSearch(query) }
     }
 
     /// The most recently read document that's started but not finished.
@@ -96,7 +98,7 @@ struct ContentView: View {
         hasSeenTutorial && !showWelcome && !showSettings && !showStatistics && !showTextInput
             && !showAddArticle && !isImporting && !isReviewingDuplicates && navigationPath.isEmpty
             && documentPendingRename == nil && documentPendingDeletion == nil
-            && documentPendingCoverEdit == nil
+            && documentPendingCoverEdit == nil && documentPendingAuthorEdit == nil
             && importError == nil && persistenceError == nil
     }
 
@@ -237,6 +239,7 @@ struct ContentView: View {
             Text("\u{201C}\(doc.title)\u{201D} will be permanently removed from your library.")
         }
         .editsCover(of: $documentPendingCoverEdit)
+        .editsAuthor(of: $documentPendingAuthorEdit)
         // A document in an open alert stays until the alert closes, even if
         // it's deleted on another device meanwhile.
         .onChange(of: documentPendingRename?.id) { old, new in
@@ -332,6 +335,7 @@ struct ContentView: View {
                         DocumentTile(
                             document: document,
                             onRename: { beginRename(document) },
+                            onEditAuthor: { documentPendingAuthorEdit = document },
                             onEditCover: { documentPendingCoverEdit = document },
                             onDelete: { documentPendingDeletion = document }
                         )
@@ -791,6 +795,7 @@ extension ContentView {
                 )
                 document.blockEndsBlob = extracted.blockEndsBlob
                 document.setCover(extracted.result.coverImage)
+                document.author = extracted.result.author
                 modelContext.insert(document)
                 try modelContext.save()
                 // Only when it's the batch's one file and the library is

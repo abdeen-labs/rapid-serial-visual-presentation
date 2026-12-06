@@ -140,6 +140,16 @@ struct ChapterListView: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 20)
 
+            if let author = document.author {
+                Text(author)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.top, 6)
+                    .accessibilityLabel("By \(author)")
+            }
+
             Text(detailLine)
                 .font(StrobeTheme.metadataFont)
                 .foregroundStyle(.secondary)

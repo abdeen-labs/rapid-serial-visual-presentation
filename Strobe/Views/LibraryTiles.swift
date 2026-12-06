@@ -20,6 +20,7 @@ extension DocumentCover {
 struct DocumentTile: View {
     let document: Document
     let onRename: () -> Void
+    let onEditAuthor: () -> Void
     let onEditCover: () -> Void
     let onDelete: () -> Void
 
@@ -36,7 +37,7 @@ struct DocumentTile: View {
             .hoverEffect(.lift)
             #endif
             .contextMenu { actions }
-            .accessibilityLabel(document.title)
+            .accessibilityLabel(document.spokenTitle)
             .accessibilityValue(status.label)
 
             HStack(spacing: 0) {
@@ -74,6 +75,9 @@ struct DocumentTile: View {
     private var actions: some View {
         Button(action: onRename) {
             Label("Rename…", systemImage: "pencil")
+        }
+        Button(action: onEditAuthor) {
+            Label("Edit Author…", systemImage: "person")
         }
         Button(action: onEditCover) {
             Label("Edit Cover…", systemImage: "photo")

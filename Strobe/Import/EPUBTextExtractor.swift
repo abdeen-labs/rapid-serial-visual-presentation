@@ -9,6 +9,8 @@ struct EPUBExtractionResult {
     var blockEnds: BlockEnds = .none
     /// The book's cover as a ``CoverImage``, if it names one that reads.
     var coverImage: Data? = nil
+    /// Its authors as one line (``AuthorNames``), if it names any.
+    var author: String? = nil
 }
 
 /// Extracts tokenized words and chapter structure from EPUB files.
@@ -128,7 +130,8 @@ enum EPUBTextExtractor {
         }
 
         return EPUBExtractionResult(
-            words: words, chapters: allChapters, title: opf.title, blockEnds: blockEnds, coverImage: cover
+            words: words, chapters: allChapters, title: opf.title, blockEnds: blockEnds, coverImage: cover,
+            author: opf.author
         )
     }
 
@@ -344,6 +347,7 @@ enum EPUBTextExtractor {
         let navHref: String?              // EPUB3 nav document href
         let title: String?                // <dc:title>
         let coverHref: String?            // see `coverHref(in:)`
+        let author: String?               // see `author(in:)`
     }
 
     /// Parses the OPF package file to extract manifest items, reading order, and metadata.
@@ -397,8 +401,92 @@ enum EPUBTextExtractor {
             tocID: tocID,
             navHref: navHref,
             title: title,
-            coverHref: coverHref(in: parser.elements)
+            coverHref: coverHref(in: parser.elements),
+            author: author(in: parser.elements)
         )
+    }
+
+    // MARK: - Authors
+
+    /// A `<dc:creator>` with what its attributes and refinements say.
+    private struct Creator {
+        var name: String
+        var id: String?
+        var roles: Set<String> = []
+        var fileAs: String?
+        var displaySeq: Int?
+    }
+
+    /// The authors the package file names, as one line; see `author(in:)`.
+    nonisolated static func author(inOPF data: Data) -> String? {
+        let parser = SimpleXMLParser()
+        parser.parse(data: data)
+        return author(in: parser.elements)
+    }
+
+    /// The book's authors from its `<dc:creator>` elements, as one line
+    /// (``AuthorNames/byline(_:)``).
+    ///
+    /// A creator's role comes from EPUB 2's `opf:role` or EPUB 3's `<meta
+    /// refines="#id" property="role">`, as a MARC relator code. When any
+    /// creator is marked an author (`aut`), only those count; otherwise
+    /// those without a role do, since a translator, illustrator, or editor
+    /// is marked as one. EPUB 3's `display-seq` orders them, and a name in
+    /// its sort form ("Austen, Jane") is turned around when `file-as` marks
+    /// it as one, or when it's given only as `file-as`.
+    nonisolated private static func author(in elements: [SimpleXMLParser.Element]) -> String? {
+        // Prefixed as the file writes it: `opf:role`, `opf:file-as`.
+        func attribute(_ name: String, of element: SimpleXMLParser.Element) -> String? {
+            element.attributes.first { $0.key == name || $0.key.hasSuffix(":" + name) }?
+                .value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        var creators: [Creator] = []
+        var refinements: [(id: String, property: String, value: String)] = []
+        for element in elements {
+            switch element.name {
+            case "creator":
+                var creator = Creator(
+                    name: element.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                    id: element.attributes["id"],
+                    fileAs: attribute("file-as", of: element).flatMap { $0.isEmpty ? nil : $0 }
+                )
+                if let role = attribute("role", of: element), !role.isEmpty {
+                    creator.roles.insert(role.lowercased())
+                }
+                creators.append(creator)
+            case "meta":
+                guard let refines = element.attributes["refines"], refines.hasPrefix("#"),
+                      let property = element.attributes["property"]?.lowercased(),
+                      let value = element.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty else { continue }
+                refinements.append((String(refines.dropFirst()), property, value))
+            default:
+                break
+            }
+        }
+        for refinement in refinements {
+            guard let index = creators.firstIndex(where: { $0.id == refinement.id }) else { continue }
+            switch refinement.property {
+            case "role": creators[index].roles.insert(refinement.value.lowercased())
+            case "file-as": creators[index].fileAs = creators[index].fileAs ?? refinement.value
+            case "display-seq": creators[index].displaySeq = Int(refinement.value)
+            default: break
+            }
+        }
+
+        let authorRoles: Set<String> = ["aut", "author"]
+        let marked = creators.filter { !$0.roles.isDisjoint(with: authorRoles) }
+        let chosen = marked.isEmpty ? creators.filter(\.roles.isEmpty) : marked
+        // Stable: creators without a place keep their order, after the rest.
+        let ordered = chosen.enumerated().sorted { lhs, rhs in
+            (lhs.element.displaySeq ?? Int.max, lhs.offset) < (rhs.element.displaySeq ?? Int.max, rhs.offset)
+        }.map(\.element)
+        let names = ordered.flatMap { creator -> [String] in
+            let name = creator.name.isEmpty ? (creator.fileAs ?? "") : creator.name
+            return AuthorNames.split(name).map { AuthorNames.readingOrder($0, fileAs: creator.fileAs) }
+        }
+        return AuthorNames.byline(names)
     }
 
     // MARK: - Chapter extraction

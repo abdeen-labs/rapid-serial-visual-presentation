@@ -8,6 +8,9 @@ struct PDFExtractionResult {
     let title: String?
     /// The first page as a ``CoverImage``, when it looks like a cover.
     var coverImage: Data? = nil
+    /// Its author as one line (``AuthorNames``), when the attributes name
+    /// one that isn't junk.
+    var author: String? = nil
 }
 
 /// Extracts tokenized words and chapter structure from PDF files using PDFKit.
@@ -49,6 +52,7 @@ enum PDFTextExtractor {
 
         let title = (document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String)
             .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        let byline = Self.author(in: document.documentAttributes ?? [:])
 
         let pageCount = min(document.pageCount, maxProcessedPages)
         if document.pageCount > maxProcessedPages {
@@ -99,7 +103,22 @@ enum PDFTextExtractor {
         let cover = document.page(at: 0).flatMap { page in
             autoreleasepool { coverImage(of: page, wordCount: firstPageWords) }
         }
-        return PDFExtractionResult(words: result, chapters: chapters, title: title, coverImage: cover)
+        return PDFExtractionResult(words: result, chapters: chapters, title: title, coverImage: cover, author: byline)
+    }
+
+    // MARK: - Author
+
+    /// The author the document's attributes name, as one line
+    /// (``AuthorNames/pdfAuthor(_:software:)``). Often junk: empty,
+    /// "Unknown", a username, or the software that made the file, which
+    /// the creator and producer attributes name.
+    nonisolated static func author(in attributes: [AnyHashable: Any]) -> String? {
+        let value = attributes[PDFDocumentAttribute.authorAttribute]
+        let author = (value as? String) ?? (value as? [String])?.joined(separator: ";")
+        return AuthorNames.pdfAuthor(author, software: [
+            attributes[PDFDocumentAttribute.creatorAttribute] as? String,
+            attributes[PDFDocumentAttribute.producerAttribute] as? String,
+        ])
     }
 
     // MARK: - Cover

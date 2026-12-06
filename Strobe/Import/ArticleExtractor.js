@@ -140,13 +140,108 @@ var StrobeArticle = (function () {
         return joined.slice(0, MAX_LENGTH);
     }
 
+    // Schema.org types whose author is the article's.
+    var ARTICLE_TYPE = /(Article|BlogPosting|Report|Posting|Review|Book|Chapter|CreativeWork|WebPage)$/;
+    // Longer than any byline; a longer match is the wrong element.
+    var MAX_BYLINE = 150;
+
+    // The person names a JSON-LD author value holds: a name, a Person, or a
+    // list of either. Organizations (often the site itself) don't count.
+    function personNames(value) {
+        if (!value) return [];
+        if (typeof value === "string") return [value];
+        if (Array.isArray(value)) {
+            var all = [];
+            for (var i = 0; i < value.length; i++) all = all.concat(personNames(value[i]));
+            return all;
+        }
+        if (typeof value === "object") {
+            var types = [].concat(value["@type"] || []).join(" ");
+            if (/Organization/.test(types)) return [];
+            return typeof value.name === "string" ? [value.name] : [];
+        }
+        return [];
+    }
+
+    // The author of the first article the page's JSON-LD describes.
+    function structuredAuthors() {
+        var scripts = document.querySelectorAll('script[type="application/ld+json"]');
+        var queue = [];
+        for (var i = 0; i < scripts.length; i++) {
+            try {
+                queue.push(JSON.parse(scripts[i].textContent));
+            } catch (error) {}
+        }
+        for (var seen = 0; queue.length && seen < 500; seen++) {
+            var node = queue.shift();
+            if (!node || typeof node !== "object") continue;
+            if (Array.isArray(node)) {
+                queue = queue.concat(node);
+                continue;
+            }
+            if (node["@graph"]) queue = queue.concat(node["@graph"]);
+            var types = [].concat(node["@type"] || []);
+            for (var t = 0; t < types.length; t++) {
+                if (typeof types[t] === "string" && ARTICLE_TYPE.test(types[t])) {
+                    var names = personNames(node.author);
+                    if (names.length) return names;
+                }
+            }
+        }
+        return [];
+    }
+
+    // An element's own text, as written: textContent ignores CSS that
+    // capitalizes a byline for show.
+    function elementText(element) {
+        if (!element) return "";
+        var named = element.querySelector('[itemprop="name"]');
+        var text = collapse((named && (named.getAttribute("content") || named.textContent)) ||
+            element.getAttribute("content") || element.textContent);
+        return text.length <= MAX_BYLINE ? text : "";
+    }
+
+    // Who wrote the article: its structured data, then the author meta tags,
+    // then marked-up author elements, then a byline element. Names are
+    // separated by semicolons; the app cleans them. A name that is only the
+    // site's, or a link, doesn't count.
+    function byline(root) {
+        var siteName = (meta('meta[property="og:site_name"]') || meta('meta[name="application-name"]')).toLowerCase();
+        function usable(name) {
+            var text = collapse(name);
+            return text && text.length <= MAX_BYLINE && text.toLowerCase() !== siteName &&
+                !/^https?:|^www\.|\//i.test(text);
+        }
+        var names = structuredAuthors().filter(usable);
+        if (names.length) return names.join("; ");
+        var metas = ['meta[name="author"]', 'meta[name="parsely-author"]', 'meta[name="sailthru.author"]',
+            'meta[property="article:author"]', 'meta[name="byl"]', 'meta[name="dc.creator" i]'];
+        for (var i = 0; i < metas.length; i++) {
+            var value = meta(metas[i]);
+            if (usable(value)) return value;
+        }
+        var scope = root && root !== document.body ? [root, document] : [document];
+        var selectors = ['[itemprop="author"]', '[rel="author"]', ".byline, .article-byline, [class*='byline']"];
+        for (var s = 0; s < selectors.length; s++) {
+            for (var c = 0; c < scope.length; c++) {
+                var text = elementText(scope[c].querySelector(selectors[s]));
+                if (usable(text)) return text;
+            }
+        }
+        return "";
+    }
+
     function extract() {
         var selection = window.getSelection ? String(window.getSelection()).trim() : "";
         if (selection) {
             return { title: title(null), text: selection.slice(0, MAX_LENGTH), url: document.URL, isSelection: true };
         }
         var root = articleRoot();
-        return { title: title(root), text: articleText(root), url: document.URL, isSelection: false };
+        var author = "";
+        try {
+            author = byline(root);
+        } catch (error) {}
+        return { title: title(root), text: articleText(root), url: document.URL, isSelection: false, byline: author };
     }
 
     return { extract: extract };

@@ -9,6 +9,8 @@ nonisolated struct MarkdownExtractionResult {
     let title: String?
     /// The last word of each block, a table cell's as a cell.
     var blockEnds: BlockEnds = .none
+    /// The front matter's authors, as one line (``AuthorNames``).
+    var author: String? = nil
 }
 
 /// Reads a Markdown document as the prose it renders to.
@@ -34,7 +36,7 @@ nonisolated struct MarkdownExtractionResult {
 ///   its headings as headings; comments, scripts, styles, tables, and
 ///   images drop out.
 /// - Front matter (``MarkdownFrontMatter``) is taken off before parsing and
-///   gives the title.
+///   gives the title and authors.
 ///
 /// What's skipped: fenced and indented code blocks, thematic breaks, task
 /// list checkboxes, link destinations, and link reference definitions.
@@ -77,11 +79,12 @@ nonisolated enum MarkdownTextExtractor {
     /// heading when it comes first.
     static func extractWordsAndChapters(from text: String) throws -> MarkdownExtractionResult {
         let source = MarkdownFrontMatter.split(text)
+        let author = AuthorNames.byline(source.authors)
         guard isSafelyNested(source.body) else {
             try Task.checkCancellation()
             let plain = PlainTextParagraphs.tokenize(source.body)
             return MarkdownExtractionResult(
-                words: plain.words, chapters: [], title: source.title, blockEnds: plain.blockEnds
+                words: plain.words, chapters: [], title: source.title, blockEnds: plain.blockEnds, author: author
             )
         }
         var words: [String] = []
@@ -114,7 +117,8 @@ nonisolated enum MarkdownTextExtractor {
             block.headingLevel == 1 && levelOneHeadings == 1 ? collapsingWhitespace(block.text) : nil
         }
         return MarkdownExtractionResult(
-            words: words, chapters: chapters, title: source.title ?? headingTitle, blockEnds: blockEnds
+            words: words, chapters: chapters, title: source.title ?? headingTitle, blockEnds: blockEnds,
+            author: author
         )
     }
 

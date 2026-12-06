@@ -17,6 +17,10 @@ struct DocumentEntity: AppEntity {
     @Property(title: "Title")
     var title: String
 
+    /// Who wrote it, as the library keeps it; nil when unknown.
+    @Property(title: "Author")
+    var author: String?
+
     @Property(title: "Percent Read")
     var percentRead: Int
 
@@ -28,9 +32,11 @@ struct DocumentEntity: AppEntity {
     let symbolName: String
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
+        // Who wrote it tells apart books with the same title.
+        let subtitle = author.map { "\($0) · \(statusLine)" } ?? statusLine
+        return DisplayRepresentation(
             title: "\(title)",
-            subtitle: "\(statusLine)",
+            subtitle: "\(subtitle)",
             image: DisplayRepresentation.Image(systemName: symbolName)
         )
     }
@@ -60,6 +66,7 @@ extension DocumentEntity {
         case .web: symbolName = "globe"
         }
         title = document.title
+        author = document.author
         percentRead = status.percent
         minutesLeft = status == .finished ? 0 : remainingMinutes
     }
@@ -79,7 +86,7 @@ struct DocumentQuery: EntityStringQuery {
     @MainActor
     func entities(matching string: String) async throws -> [DocumentEntity] {
         try IntentLibrary.documentsBySuggestion()
-            .filter { $0.title.localizedStandardContains(string) }
+            .filter { $0.title.localizedStandardContains(string) || $0.author?.localizedStandardContains(string) == true }
             .map { DocumentEntity(document: $0) }
     }
 

@@ -7,27 +7,27 @@ import Foundation
 /// CommonMark has no front matter, so a parser reads YAML's opening fence as
 /// a thematic break and its keys, up to the closing fence, as a heading.
 /// ``MarkdownTextExtractor`` takes the block off before parsing and keeps
-/// only its title.
+/// only its title and authors (`MarkdownFrontMatter+Authors.swift`).
 ///
 /// A block counts only when it opens the file (after any byte order mark),
 /// closes, and reads as metadata line by line, so a document that opens with
 /// a thematic break and a paragraph keeps them.
 nonisolated enum MarkdownFrontMatter {
 
-    /// `text` without a byte order mark or front matter, and the front
-    /// matter's title, if it has one.
-    static func split(_ text: String) -> (title: String?, body: String) {
+    /// `text` without a byte order mark or front matter, the front matter's
+    /// title, if it has one, and its authors as written, if it names any.
+    static func split(_ text: String) -> (title: String?, body: String, authors: [String]) {
         var scalars = Substring(text).unicodeScalars
         if scalars.first == "\u{FEFF}" { scalars = scalars.dropFirst() }
         let whole = String(Substring(scalars))
 
         var lines = Lines(scalars)
-        guard let opening = lines.next() else { return (nil, whole) }
+        guard let opening = lines.next() else { return (nil, whole, []) }
         let syntax: Syntax
         switch trimmingTrailingWhitespace(opening) {
         case "---": syntax = .yaml
         case "+++": syntax = .toml
-        default: return (nil, whole)
+        default: return (nil, whole, [])
         }
 
         var block: [String] = []
@@ -35,25 +35,25 @@ nonisolated enum MarkdownFrontMatter {
         while let line = lines.next() {
             let trimmed = trimmingTrailingWhitespace(line)
             if trimmed == syntax.fence || (syntax == .yaml && trimmed == "...") {
-                guard validator.sawEntry else { return (nil, whole) }
-                return (title(in: block, syntax: syntax), lines.rest)
+                guard validator.sawEntry else { return (nil, whole, []) }
+                return (title(in: block, syntax: syntax), lines.rest, authors(in: block, syntax: syntax))
             }
-            guard validator.accepts(line) else { return (nil, whole) }
+            guard validator.accepts(line) else { return (nil, whole, []) }
             block.append(line)
         }
         // Never closed: not front matter.
-        return (nil, whole)
+        return (nil, whole, [])
     }
 
     // MARK: - Syntax
 
-    nonisolated private enum Syntax {
+    nonisolated enum Syntax {
         case yaml, toml
 
         var fence: String { self == .yaml ? "---" : "+++" }
     }
 
-    nonisolated private static let yamlKey = try! NSRegularExpression(
+    nonisolated static let yamlKey = try! NSRegularExpression(
         pattern: #"^(?:"[^"]*"|'[^']*'|[^\s"'#:\[\]{}\-][^:]{0,63}?)\s*:(?:\s|$)"#
     )
     nonisolated private static let tomlKey = try! NSRegularExpression(
@@ -109,7 +109,7 @@ nonisolated enum MarkdownFrontMatter {
         }
     }
 
-    private static func matches(_ pattern: NSRegularExpression, _ line: String) -> Bool {
+    static func matches(_ pattern: NSRegularExpression, _ line: String) -> Bool {
         pattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
     }
 
@@ -151,7 +151,7 @@ nonisolated enum MarkdownFrontMatter {
     /// A YAML scalar: plain, single- or double-quoted, or a block scalar
     /// (`|` or `>`, folded onto one line). Nil for a sequence, mapping,
     /// alias, or anything else that isn't a string.
-    private static func yamlString(_ value: String, continuation: [String]) -> String? {
+    static func yamlString(_ value: String, continuation: [String]) -> String? {
         let more = continuation.filter { !$0.isEmpty }
         guard let first = value.first else {
             // `title:` with the value on the indented lines below.
@@ -174,7 +174,7 @@ nonisolated enum MarkdownFrontMatter {
     }
 
     /// A TOML basic (`"…"`) or literal (`'…'`) string on one line.
-    private static func tomlString(_ value: String) -> String? {
+    static func tomlString(_ value: String) -> String? {
         if value.hasPrefix("\"\"\"") || value.hasPrefix("'''") { return nil }
         if value.hasPrefix("\"") { return doubleQuoted(value) }
         if value.hasPrefix("'") { return singleQuoted(value, doubledQuoteEscapes: false) }
@@ -183,7 +183,7 @@ nonisolated enum MarkdownFrontMatter {
 
     /// The text of a double-quoted string that opens `value`, with its
     /// common escapes resolved; nil if it never closes.
-    private static func doubleQuoted(_ value: String) -> String? {
+    static func doubleQuoted(_ value: String) -> String? {
         var result = ""
         var escaped = false
         for character in value.dropFirst() {
@@ -206,7 +206,7 @@ nonisolated enum MarkdownFrontMatter {
 
     /// The text of a single-quoted string that opens `value`. YAML writes a
     /// quote inside one as `''`; TOML's literal strings can't hold one.
-    private static func singleQuoted(_ value: String, doubledQuoteEscapes: Bool = true) -> String? {
+    static func singleQuoted(_ value: String, doubledQuoteEscapes: Bool = true) -> String? {
         var result = ""
         var characters = value.dropFirst()[...]
         while let character = characters.popFirst() {

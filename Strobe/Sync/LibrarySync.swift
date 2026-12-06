@@ -22,9 +22,9 @@ import AppKit
 /// `ModelContext.didSave` observers see them too.
 ///
 /// Each document syncs as a book record (title, file name, date added,
-/// chapters, words, complexity scores, block ends, cover) and a reading
-/// state record. Only the title and the cover change once the book is in
-/// iCloud. The
+/// chapters, words, complexity scores, block ends, cover, author) and a
+/// reading state record. Only the title, the author, and the cover change
+/// once the book is in iCloud. The
 /// security-scoped bookmark stays on the device that made it, which is the
 /// only place it resolves.
 ///
@@ -100,6 +100,9 @@ final class LibrarySync: CKSyncEngineDelegate {
     /// Whether the covers an earlier build passed over are being fetched
     /// (`catchUpOnCovers`).
     @ObservationIgnored private var isCatchingUpOnCovers = false
+    /// Whether the authors an earlier build passed over are being fetched
+    /// (`catchUpOnAuthors`).
+    @ObservationIgnored private var isCatchingUpOnAuthors = false
     /// Books whose refetched records `applyRefetchedBooks` is taking in.
     @ObservationIgnored private var refetchingBooks: Set<UUID> = []
     @ObservationIgnored private var lastFetchRequest = Date.distantPast
@@ -300,6 +303,7 @@ final class LibrarySync: CKSyncEngineDelegate {
             // and every cover, with the whole records.
             ledger.hasFetchedSessions = true
             ledger.hasFetchedCovers = true
+            ledger.hasFetchedAuthors = true
         }
         self.cloudContainer = cloudContainer
         self.engine = engine
@@ -358,6 +362,7 @@ final class LibrarySync: CKSyncEngineDelegate {
             refetchSkippedBooks(on: engine)
             catchUpOnSessions(on: engine)
             catchUpOnCovers(on: engine)
+            catchUpOnAuthors(on: engine)
         }
     }
 
@@ -512,6 +517,11 @@ final class LibrarySync: CKSyncEngineDelegate {
                       let cover = byID[copyID]?.coverImageData, !cover.isEmpty else { continue }
                 keeper.setCover(cover)
             }
+            for (keeperID, copyID) in plan.authorHandoffs {
+                guard let keeper = byID[keeperID], keeper.author == nil,
+                      let author = byID[copyID]?.author else { continue }
+                keeper.author = author
+            }
             for id in plan.removals {
                 if let document = byID[id] { context.delete(document) }
             }
@@ -564,7 +574,8 @@ final class LibrarySync: CKSyncEngineDelegate {
             position: document.readingPosition,
             dateAdded: document.dateAdded,
             isOpen: isOpen(document.id, now: now),
-            coverFingerprint: document.coverFingerprint
+            coverFingerprint: document.coverFingerprint,
+            author: document.author
         )
     }
 
@@ -920,9 +931,14 @@ final class LibrarySync: CKSyncEngineDelegate {
             let record = entry.bookSystemFields.flatMap(CloudRecordArchive.record(fromSystemFields:))
                 ?? CKRecord(recordType: key.recordType, recordID: recordID)
             record.encryptedValues[CloudSyncSchema.BookField.title] = document.title
-            // Already in iCloud: the title and the cover are the parts that
-            // change. Only the keys set here are sent.
+            // Already in iCloud: the title, the author, and the cover are
+            // the parts that change. Only the keys set here are sent, and
+            // the author only when it changed, so a rename never sends an
+            // older author over a newer one from another device.
             guard entry.bookSystemFields == nil else {
+                if ledger.authorChanged(key.documentID, author: document.author) {
+                    BookRecordFields.writeAuthor(document.author, to: record)
+                }
                 return await withChangedCover(record, of: document, key: key)
             }
 
@@ -943,7 +959,8 @@ final class LibrarySync: CKSyncEngineDelegate {
                 wordCount: document.wordCount,
                 chapters: chapters,
                 contentHash: "",
-                coverFingerprint: SyncedCover.of(document.coverFingerprint)
+                coverFingerprint: SyncedCover.of(document.coverFingerprint),
+                author: SyncedAuthor.of(document.author)
             )
             let upload: BookUpload
             do {
@@ -1232,7 +1249,8 @@ final class LibrarySync: CKSyncEngineDelegate {
                 systemFields: CloudRecordArchive.systemFields(of: record),
                 title: key.kind == .book ? BookRecordFields.title(in: record) : nil,
                 state: key.kind == .state ? StampedReadingPosition(record: record) : nil,
-                cover: key.kind == .book ? BookRecordFields.coverFingerprint(in: record) : nil
+                cover: key.kind == .book ? BookRecordFields.coverFingerprint(in: record) : nil,
+                author: key.kind == .book ? BookRecordFields.author(in: record) : nil
             )
             heldRecords[key.recordName] = nil
             touched.append(key)
@@ -1365,6 +1383,7 @@ final class LibrarySync: CKSyncEngineDelegate {
         case .book:
             return entry.bookSystemFields == nil || entry.syncedTitle != document.title
                 || CloudSyncLedger.coverChanged(entry, coverFingerprint: document.coverFingerprint)
+                || CloudSyncLedger.authorChanged(entry, author: document.author)
         case .state:
             return entry.stateSystemFields == nil || entry.syncedState?.position != document.readingPosition
         }
@@ -1644,6 +1663,76 @@ final class LibrarySync: CKSyncEngineDelegate {
         saveLedger()
     }
 
+    /// Fetches every book's author once, for a ledger whose engine fetched
+    /// under a build that didn't read authors: its change token has moved
+    /// past them, so books from other devices, and authors changed
+    /// elsewhere meanwhile, would show none for good. Asks for the author
+    /// field alone, and takes each in as a fetched change would
+    /// (`receiveAuthor`). It never adds, removes, or uploads a book. Marked
+    /// done only once every page went through and the library saved; one
+    /// that fails starts over after a later fetch.
+    private func catchUpOnAuthors(on engine: CKSyncEngine) {
+        guard !isCatchingUpOnAuthors, ledger.needsAuthorCatchUp, accountConfirmedEngine === engine else { return }
+        isCatchingUpOnAuthors = true
+        let database = engine.database
+        Task.detached { [weak self] in
+            var authors: [UUID: String] = [:]
+            var token: CKServerChangeToken?
+            var succeeded = true
+            do {
+                while true {
+                    let changes = try await database.recordZoneChanges(
+                        inZoneWith: CloudSyncSchema.zoneID,
+                        since: token,
+                        desiredKeys: [CloudSyncSchema.BookField.author]
+                    )
+                    for result in changes.modificationResultsByID.values {
+                        if case .success(let modification) = result,
+                           let fetched = SyncedAuthor.fetched(from: modification.record) {
+                            authors[fetched.documentID] = fetched.author
+                        }
+                    }
+                    token = changes.changeToken
+                    guard changes.moreComing else { break }
+                }
+            } catch {
+                await self?.log("Fetching authors failed", error)
+                succeeded = false
+            }
+            await self?.finishCatchingUpOnAuthors(authors, succeeded: succeeded, engine: engine)
+        }
+    }
+
+    private func finishCatchingUpOnAuthors(_ authors: [UUID: String], succeeded: Bool, engine: CKSyncEngine) {
+        isCatchingUpOnAuthors = false
+        guard succeeded, engine === self.engine, let context = container?.mainContext else { return }
+        if !authors.isEmpty {
+            let ids = Array(authors.keys)
+            let documents: [Document]
+            do {
+                documents = try context.fetch(FetchDescriptor<Document>(predicate: #Predicate { ids.contains($0.id) }))
+            } catch {
+                logger.error("Couldn't read the library to take in authors: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            let byID = Dictionary(documents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let ledgerBefore = ledger
+            let toTake = ledger.receiveCaughtUpAuthors(
+                authors, localAuthors: byID.mapValues { SyncedAuthor.of($0.author) }
+            )
+            for (id, author) in toTake {
+                guard let document = byID[id] else { continue }
+                document.author = SyncedAuthor.documentAuthor(author)
+            }
+            guard saveContext(context) else {
+                ledger = ledgerBefore
+                return
+            }
+        }
+        ledger.hasFetchedAuthors = true
+        saveLedger()
+    }
+
     /// The bytes of words, scores, chapters, and cover a book record
     /// brings, when it's new to this device. For a book already here, the
     /// bytes of a cover that changed in iCloud, or 0 when the record only
@@ -1787,6 +1876,10 @@ final class LibrarySync: CKSyncEngineDelegate {
                let remote = fields.coverFingerprint {
                 takeCover(remote, data: covers[id] ?? contents[id]?.coverImage, for: document)
             }
+            if ledger.receiveAuthor(fields.author, for: id, localAuthor: document.author),
+               let remote = fields.author {
+                document.author = SyncedAuthor.documentAuthor(remote)
+            }
             return
         }
         // A skipped book is listed in the ledger and fetched again later,
@@ -1817,7 +1910,11 @@ final class LibrarySync: CKSyncEngineDelegate {
         document.dateAdded = fields.dateAdded
         document.blockEndsBlob = content.blockEnds
         document.setCover(content.coverImage)
+        document.author = fields.author.flatMap(SyncedAuthor.documentAuthor)
         _ = ledger.receiveBook(fields, systemFields: systemFields, for: id, localTitle: nil)
+        // Records iCloud's author, if the record says. One that doesn't
+        // counts as none at the next reconcile, as the book has here.
+        _ = ledger.receiveAuthor(fields.author, for: id, localAuthor: document.author)
         // Records iCloud's cover when the book took it. One it couldn't
         // read isn't recorded, and the next reconcile counts iCloud's as no
         // cover, the same as the generated one here, so nothing is sent
