@@ -423,6 +423,7 @@ struct ReaderView: View {
         // inactive scene, as on a Mac behind another app, lets the screen
         // sleep.
         .keepsScreenAwake(keepScreenAwakeEnabled && engine.isPlaying && scenePhase == .active)
+        .hidesPointerWhileReading(engine.isPlaying && scenePhase == .active && !isPresentingOverlay)
         // Re-assert keyboard focus whenever any overlay (passage view, chapter
         // picker, settings, save-error or read-aloud alert) closes, so Space/arrow
         // shortcuts keep working on macOS. One derived flag covers all
