@@ -46,7 +46,9 @@ enum EPUBTextExtractor {
             opf: opf
         )
 
-        // Phase 1: Collect raw text from spine-ordered XHTML files
+        // Phase 1: Collect raw text from spine-ordered XHTML files. Cleaning
+        // also takes out Project Gutenberg's header and license.
+        let removesGutenbergBoilerplate = cleaningLevel != .none
         var sectionTexts: [(path: String, content: EPUBContent)] = []
         sectionTexts.reserveCapacity(opf.spineItems.count)
 
@@ -58,7 +60,20 @@ enum EPUBTextExtractor {
 
             autoreleasepool {
                 guard let data = try? Data(contentsOf: fileURL) else { return }
-                sectionTexts.append((path: fileURL.path, content: EPUBContent.parse(data)))
+                sectionTexts.append((path: fileURL.path, content: EPUBContent.parse(
+                    data, removingGutenbergBoilerplate: removesGutenbergBoilerplate
+                )))
+            }
+        }
+        // Older Project Gutenberg books mark the book with START and END
+        // lines instead of elements.
+        if removesGutenbergBoilerplate,
+           let book = GutenbergBoilerplate.bookBounds(in: sectionTexts.map({ $0.content.text })) {
+            for i in sectionTexts.indices {
+                let lower = i == book.start.section ? book.start.offset : 0
+                let upper = i == book.end.section ? book.end.offset : Int.max
+                let kept = (book.start.section...book.end.section).contains(i) ? lower..<max(lower, upper) : 0..<0
+                sectionTexts[i].content.blank(outside: kept)
             }
         }
 

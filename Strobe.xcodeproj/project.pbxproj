@@ -85,6 +85,7 @@
 			membershipExceptions = (
 				"Fonts/Fraunces-Variable.ttf",
 				Import/ShareInbox.swift,
+				Import/TextDecoding.swift,
 				Models/ReadingTime.swift,
 				Theme/StrobeTheme.swift,
 				Utilities/ApproximateWordCount.swift,

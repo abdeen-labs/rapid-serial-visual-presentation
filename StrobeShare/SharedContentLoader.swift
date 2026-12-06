@@ -107,7 +107,7 @@ enum SharedContentLoader {
         case let attributed as NSAttributedString:
             return attributed.string
         case let data as Data:
-            return String(decoding: data, as: UTF8.self)
+            return TextDecoding.decode(data)
         case let url as URL where url.isFileURL:
             return textFile(at: url)
         default:
@@ -118,6 +118,6 @@ enum SharedContentLoader {
     private static func textFile(at url: URL) -> String? {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         guard size <= maxTextFileBytes, let data = try? Data(contentsOf: url) else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        return TextDecoding.decode(data)
     }
 }

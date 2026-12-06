@@ -157,7 +157,10 @@ enum DocumentImportPipeline {
             // Line ends are made plain first: the cleaner splits at every
             // newline character, so a `\r\n` would leave a blank line, and a
             // blank line ends a paragraph.
-            let text = PlainTextParagraphs.normalizingLineEnds(try readPlainText(from: url))
+            var text = PlainTextParagraphs.normalizingLineEnds(try readPlainText(from: url))
+            if cleaningLevel != .none, let book = GutenbergBoilerplate.book(in: text) {
+                text = book
+            }
             let cleaned = TextCleaner.cleanText(text, level: cleaningLevel)
             try Task.checkCancellation()
             let (words, blockEnds) = PlainTextParagraphs.tokenize(cleaned)
@@ -187,8 +190,8 @@ enum DocumentImportPipeline {
         }
     }
 
-    /// Reads a plain-text file as UTF-8 (lossy for other encodings' invalid
-    /// sequences), bounded by ``maxPlainTextBytes``.
+    /// Reads a plain-text file in whatever encoding it's in (see
+    /// ``TextDecoding``), bounded by ``maxPlainTextBytes``.
     nonisolated private static func readPlainText(from url: URL) throws -> String {
         guard let data = try? Data(contentsOf: url) else {
             throw DocumentImportError.noReadableText
@@ -196,6 +199,6 @@ enum DocumentImportPipeline {
         guard data.count <= maxPlainTextBytes else {
             throw DocumentImportError.noReadableText
         }
-        return String(decoding: data, as: UTF8.self)
+        return TextDecoding.decode(data)
     }
 }

@@ -28,13 +28,20 @@ struct EPUBContent {
 
     /// Tolerates the imperfect XHTML accepted by the existing importer, while
     /// handling quoted `>` characters, comments, entities, and inline titles.
-    nonisolated static func parse(_ data: Data) -> EPUBContent {
-        let html = String(decoding: data, as: UTF8.self) as NSString
+    /// The bytes are read in the encoding the document declares, if any.
+    /// With `removingGutenbergBoilerplate`, Project Gutenberg's header and
+    /// footer elements (``GutenbergBoilerplate``) are blanked when their
+    /// text mentions it, along with the anchors and headings inside them;
+    /// one left unclosed stays.
+    nonisolated static func parse(_ data: Data, removingGutenbergBoilerplate: Bool = false) -> EPUBContent {
+        let html = TextDecoding.decodeMarkup(data) as NSString
         var result = EPUBContent()
         var length = 0
         var cursor = 0
         var skipped: [String] = []
         var heading: (tag: String, offset: Int)?
+        var boilerplate: (tag: String, depth: Int, start: Int, anchors: [String], firstHeading: Int)?
+        var boilerplateRegions: [(range: NSRange, anchors: [String], headings: Range<Int>)] = []
 
         func append(_ text: String) {
             result.text.append(text)
@@ -58,6 +65,24 @@ struct EPUBContent {
             let closing = body.hasPrefix("/")
             let name = body.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                 .split(whereSeparator: { $0.isWhitespace || $0 == "/" }).first.map(String.init)?.lowercased() ?? ""
+
+            if removingGutenbergBoilerplate {
+                let selfClosing = body.hasSuffix("/")
+                if var region = boilerplate {
+                    if name == region.tag, !selfClosing { region.depth += closing ? -1 : 1 }
+                    if region.depth == 0 {
+                        boilerplateRegions.append((
+                            NSRange(location: region.start, length: length - region.start),
+                            region.anchors, region.firstHeading..<result.headings.count
+                        ))
+                        boilerplate = nil
+                    } else {
+                        boilerplate = region
+                    }
+                } else if !closing, !selfClosing, skipped.isEmpty, isGutenbergBoilerplate(body) {
+                    boilerplate = (name, 1, length, [], result.headings.count)
+                }
+            }
 
             if !skipped.isEmpty {
                 if closing, skipped.last == name { skipped.removeLast() }
@@ -89,14 +114,73 @@ struct EPUBContent {
                 guard key == "id" || key == "xml:id" || (name == "a" && key == "name") else { return }
                 let range = attribute.range(at: attribute.range(at: 2).location == NSNotFound ? 3 : 2)
                 let value = EPUBTextExtractor.resolveHTMLEntities(attributes.substring(with: range))
-                if !value.isEmpty, result.anchors[value] == nil { result.anchors[value] = length }
+                if !value.isEmpty, result.anchors[value] == nil {
+                    result.anchors[value] = length
+                    boilerplate?.anchors.append(value)
+                }
             }
             if ["h1", "h2", "h3", "h4", "h5", "h6"].contains(name) {
                 heading = (name, length)
             }
         }
         appendText(until: html.length)
+        for region in boilerplateRegions.reversed()
+        where GutenbergBoilerplate.mentionsGutenberg((result.text as NSString).substring(with: region.range)) {
+            result.blank(region.range, anchors: region.anchors, headings: region.headings)
+        }
         return result
+    }
+
+    /// Whether a start tag's id or class marks Project Gutenberg's header
+    /// or footer.
+    nonisolated private static func isGutenbergBoilerplate(_ body: String) -> Bool {
+        guard body.range(of: "pg", options: .caseInsensitive) != nil else { return false }
+        let attributes = body as NSString
+        var found = false
+        attributePattern.enumerateMatches(in: body, range: NSRange(location: 0, length: attributes.length)) { attribute, _, stop in
+            guard let attribute else { return }
+            let key = attributes.substring(with: attribute.range(at: 1)).lowercased()
+            let value = attributes.substring(with: attribute.range(at: attribute.range(at: 2).location == NSNotFound ? 3 : 2))
+            if (key == "id" && GutenbergBoilerplate.isBoilerplate(id: value))
+                || (key == "class" && GutenbergBoilerplate.isBoilerplate(classList: value)) {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    /// Replaces the text in `range` with spaces, keeping line breaks, so
+    /// every offset still holds and no word is left there. Drops the
+    /// anchors and headings inside it: by name and index when given, or
+    /// else by offset.
+    nonisolated mutating func blank(_ range: NSRange, anchors names: [String]? = nil, headings indices: Range<Int>? = nil) {
+        let current = text as NSString
+        let range = NSIntersectionRange(range, NSRange(location: 0, length: current.length))
+        guard range.length > 0 else { return }
+        var units = [unichar](repeating: 0, count: range.length)
+        current.getCharacters(&units, range: range)
+        for i in units.indices where units[i] != 0x0A { units[i] = 0x20 }
+        text = current.replacingCharacters(in: range, with: String(utf16CodeUnits: units, count: units.count))
+        if let names {
+            for name in names { anchors[name] = nil }
+        } else {
+            anchors = anchors.filter { !NSLocationInRange($0.value, range) }
+        }
+        if let indices {
+            headings.removeSubrange(indices)
+        } else {
+            headings.removeAll { NSLocationInRange($0.offset, range) }
+        }
+    }
+
+    /// Blanks everything outside `kept`, a range of UTF-16 offsets.
+    nonisolated mutating func blank(outside kept: Range<Int>) {
+        let length = (text as NSString).length
+        let upper = min(kept.upperBound, length)
+        let lower = min(kept.lowerBound, upper)
+        blank(NSRange(location: upper, length: length - upper))
+        blank(NSRange(location: 0, length: lower))
     }
 
     /// Maps markers as the actual cleaned text is tokenized. Splitting only
