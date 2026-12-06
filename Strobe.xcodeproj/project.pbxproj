@@ -84,8 +84,10 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"Fonts/Fraunces-Variable.ttf",
+				Import/ArticleExtractor.js,
 				Import/ShareInbox.swift,
 				Import/TextDecoding.swift,
+				Import/WebPageReader.swift,
 				Models/ReadingTime.swift,
 				Theme/StrobeTheme.swift,
 				Utilities/ApproximateWordCount.swift,

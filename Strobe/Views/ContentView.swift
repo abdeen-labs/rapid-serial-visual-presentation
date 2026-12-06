@@ -37,6 +37,7 @@ struct ContentView: View {
     @State private var showStatistics = false
     @State private var showWelcome = false
     @State private var showTextInput = false
+    @State private var showAddArticle = false
     @State private var documentPendingDeletion: Document?
     @State private var documentPendingRename: Document?
     /// The document whose cover is being edited (`CoverEditor`).
@@ -93,10 +94,17 @@ struct ContentView: View {
     /// the library itself (never over the reader), with nothing else up.
     private var canAskAboutSync: Bool {
         hasSeenTutorial && !showWelcome && !showSettings && !showStatistics && !showTextInput
-            && !isImporting && !isReviewingDuplicates && navigationPath.isEmpty
+            && !showAddArticle && !isImporting && !isReviewingDuplicates && navigationPath.isEmpty
             && documentPendingRename == nil && documentPendingDeletion == nil
             && documentPendingCoverEdit == nil
             && importError == nil && persistenceError == nil
+    }
+
+    /// Whether File ▸ Add Article… can open its sheet: not over another
+    /// sheet or the file picker, where it couldn't show.
+    private var canOpenAddArticle: Bool {
+        !showWelcome && !showSettings && !showStatistics && !showTextInput && !showAddArticle
+            && !isImporting && !isReviewingDuplicates && documentPendingCoverEdit == nil
     }
 
     /// Whether What's New can show: as for a sync question, which goes
@@ -147,7 +155,8 @@ struct ContentView: View {
         }
         .focusedSceneValue(\.libraryActions, LibraryActions(
             importFile: { isImporting = true },
-            newText: { showTextInput = true }
+            newText: { showTextInput = true },
+            addArticle: canOpenAddArticle ? { showAddArticle = true } : nil
         ))
         #if os(iOS)
         // On macOS, settings open in the standard Settings window (Cmd+,).
@@ -160,6 +169,12 @@ struct ContentView: View {
         .whatsNewAfterUpdate(canShow: canShowWhatsNew)
         .sheet(isPresented: $showTextInput) {
             TextInputView()
+        }
+        .sheet(isPresented: $showAddArticle) {
+            AddArticleView { file in
+                importQueue.enqueue(.init(url: file, deleteAfterImport: true))
+                startNextImport()
+            }
         }
         .sheet(isPresented: $isReviewingDuplicates) {
             LikelyDuplicatesReview()
@@ -433,6 +448,11 @@ struct ContentView: View {
                 showTextInput = true
             } label: {
                 Label("New Text…", systemImage: "text.cursor")
+            }
+            Button {
+                showAddArticle = true
+            } label: {
+                Label("Add Article…", systemImage: "link")
             }
         } label: {
             Label("Add", systemImage: "plus")

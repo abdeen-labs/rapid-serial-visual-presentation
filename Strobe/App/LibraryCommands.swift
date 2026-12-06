@@ -5,6 +5,8 @@ import SwiftUI
 struct LibraryActions {
     let importFile: () -> Void
     let newText: () -> Void
+    /// Nil while another sheet is up, where Add Article's couldn't show.
+    let addArticle: (() -> Void)?
 }
 
 nonisolated private struct LibraryActionsKey: FocusedValueKey {
@@ -18,7 +20,8 @@ extension FocusedValues {
     }
 }
 
-/// File ▸ New Text… (⌘N) and Import File… (⌘O), in place of New Window.
+/// File ▸ New Text… (⌘N), Import File… (⌘O), and Add Article… (⌘L), in
+/// place of New Window.
 struct LibraryCommands: Commands {
     @FocusedValue(\.libraryActions) private var actions
 
@@ -35,6 +38,13 @@ struct LibraryCommands: Commands {
             }
             .keyboardShortcut("o")
             .disabled(actions == nil)
+
+            // ⌘L, as for Open Location… in Safari and QuickTime Player.
+            Button("Add Article…") {
+                actions?.addArticle?()
+            }
+            .keyboardShortcut("l")
+            .disabled(actions?.addArticle == nil)
         }
     }
 }

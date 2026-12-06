@@ -82,15 +82,7 @@ final class ShareInboxImporter {
                 inbox.remove(item)
                 continue
             }
-            let document = TextImport.makeDocument(
-                from: prepared,
-                title: item.title,
-                // A page keeps its address, which the library labels WEB.
-                fileName: item.sourceURL?.absoluteString,
-                // Ordered in the library by when it was shared.
-                dateAdded: item.dateShared,
-                wordsPerMinute: wordsPerMinute
-            )
+            let document = Self.makeDocument(for: item, from: prepared, wordsPerMinute: wordsPerMinute)
             context.insert(document)
             do {
                 try context.save()
@@ -101,6 +93,20 @@ final class ShareInboxImporter {
                 Self.logger.error("Could not save shared item: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// The document for `item`, whose text `prepared` holds. Add Article
+    /// (``WebArticleLoader``) adds its articles this way too.
+    static func makeDocument(for item: SharedItem, from prepared: TextImport.Prepared, wordsPerMinute: Int) -> Document {
+        TextImport.makeDocument(
+            from: prepared,
+            title: item.title,
+            // A page keeps its address, which the library labels WEB.
+            fileName: item.sourceURL?.absoluteString,
+            // Ordered in the library by when it was shared.
+            dateAdded: item.dateShared,
+            wordsPerMinute: wordsPerMinute
+        )
     }
 
     /// The text to add for `item`. A page's article is cleaned like a text
