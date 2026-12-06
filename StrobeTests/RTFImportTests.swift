@@ -5,7 +5,7 @@ internal import UniformTypeIdentifiers
 
 struct RTFImportTests {
 
-    private static func read(_ rtf: String) throws -> (blocks: [TextBlock], title: String?) {
+    private static func read(_ rtf: String) throws -> (blocks: [TextBlock], title: String?, author: String?) {
         try RTFTextExtractor.read(Data(rtf.utf8))
     }
 
@@ -41,11 +41,12 @@ struct RTFImportTests {
         \pard\plain\s2 Details\par
         \pard\plain\outlinelevel1 Direct\par
         \pard\plain\s1\outlinelevel9 Body text\par
-        \pard\plain Caf\'e9 na\u239\'efve 舠?quoted舡?\par
+        \pard\plain Caf\'e9 na\u239\'efve \u8220?quoted\u8221?\par
         }
         """#
         let read = try Self.read(rtf)
         #expect(read.title == "The Plan")
+        #expect(read.author == "Someone")
         #expect(read.blocks == [
             TextBlock("Introduction", headingLevel: 1),
             TextBlock("First paragraph with bold text."),
@@ -60,7 +61,7 @@ struct RTFImportTests {
         let rtf = #"""
         {\rtf1\ansi
         \pard{\listtext 1.\tab}First item\par
-        \pard{\listtext 舦\tab}Bullet item\par
+        \pard{\listtext \u8226?\tab}Bullet item\par
         \trowd\cellx1000\cellx2000
         \pard\intbl Name\cell Age\cell\row
         \trowd\cellx1000\cellx2000
@@ -118,7 +119,7 @@ struct RTFImportTests {
         let rtf = #"""
         {\rtf1\ansi\ansicpg1252
         Before {{\NeXTGraphic pic.png \width100 \height100}\'ac} after.\par
-        And {{\NeXTGraphic pic.png \width100 \height100 \appleattachmentpadding0}\uc0敓2 } then.\par
+        And {{\NeXTGraphic pic.png \width100 \height100 \appleattachmentpadding0}\uc0\u65532 } then.\par
         {\pict\pngblip 89504e470d0a1a0a}Done.\par
         }
         """#

@@ -165,18 +165,18 @@ struct HTMLImportTests {
     }
 
     @Test func readsAWebArchive() throws {
-        let html = try HTMLTextExtractor.webArchiveHTML(webArchive(
+        let html = try HTMLTextExtractor.webArchiveHTML(Self.webArchive(
             "<html><head><title>Saved</title></head><body><p>Kept page.</p></body></html>", mimeType: "text/html"
         ))
         let result = try HTMLTextExtractor.extract(html: html)
         #expect(result.title == "Saved")
         #expect(result.words == ["Kept", "page."])
 
-        let text = try HTMLTextExtractor.webArchiveHTML(webArchive("One <two>.\n\nThree.", mimeType: "text/plain"))
+        let text = try HTMLTextExtractor.webArchiveHTML(Self.webArchive("One <two>.\n\nThree.", mimeType: "text/plain"))
         #expect(Self.blocks(text) == [TextBlock("One <two>."), TextBlock("Three.")])
 
         #expect(throws: DocumentImportError.noReadableText) {
-            try HTMLTextExtractor.webArchiveHTML(webArchive("x", mimeType: "image/png"))
+            try HTMLTextExtractor.webArchiveHTML(Self.webArchive("x", mimeType: "image/png"))
         }
         #expect(throws: DocumentImportError.noReadableText) {
             try HTMLTextExtractor.webArchiveHTML(Data("<p>Not an archive</p>".utf8))
@@ -220,5 +220,28 @@ struct HTMLImportTests {
         #expect(result.sourceType == .webArchive)
         #expect(result.words == ["Archived", "words."])
         #expect(result.title == nil)
+    }
+
+    // MARK: - Author and Project Gutenberg
+
+    @Test func theHeadsAuthorMetaNamesTheAuthor() throws {
+        let page = #"<html><head><meta charset="utf-8"><meta content="Jane Austen &amp; Co" name="Author"></head>"#
+            + "<body><p>Text.</p></body></html>"
+        #expect(try HTMLTextExtractor.extract(html: page).author == "Jane Austen & Co")
+        // A site's account name isn't an author, and neither is a tag in the body.
+        #expect(HTMLTextExtractor.author(in: #"<head><meta name="author" content="admin"></head>"#) == nil)
+        #expect(HTMLTextExtractor.author(in: #"<head></head><body><meta name="author" content="Jane Austen"></body>"#) == nil)
+        #expect(try HTMLTextExtractor.extract(html: "<p>Text.</p>").author == nil)
+    }
+
+    @Test func projectGutenbergsHeaderIsLeftOutWhenCleaning() throws {
+        let page = """
+        <body><section class="pg-boilerplate pgheader" id="pg-header"><h2>The Project Gutenberg eBook of Emma</h2>\
+        <p>This ebook is for the use of anyone anywhere.</p></section><h1>Emma</h1><p>Emma Woodhouse, handsome.</p></body>
+        """
+        let cleaned = try HTMLTextExtractor.extract(html: page, removingGutenbergBoilerplate: true)
+        #expect(cleaned.words == ["Emma", "Emma", "Woodhouse,", "handsome."])
+        #expect(cleaned.chapters.map(\.title) == ["Emma"])
+        #expect(try HTMLTextExtractor.extract(html: page).words.count > cleaned.words.count)
     }
 }

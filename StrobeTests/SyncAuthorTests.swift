@@ -170,7 +170,7 @@ struct SyncAuthorTests {
 
     @Test func authorChangedElsewhereIsTaken() {
         var ledger = makeLedger(syncedAuthor: "Old Name")
-        #expect(ledger.receiveAuthor("New Name", for: a, localAuthor: "Old Name"))
+        #expect(ledger.receiveAuthor("New Name", for: a, localAuthor: "Old Name") == true)
         #expect(ledger.entry(for: a)?.syncedAuthor == "New Name")
         // Once the document shows it, nothing goes back.
         #expect(ledger.reconcile([document(author: "New Name")], now: t0) == ReconcilePlan())
@@ -178,7 +178,7 @@ struct SyncAuthorTests {
 
     @Test func authorRemovedElsewhereIsTaken() {
         var ledger = makeLedger(syncedAuthor: "Jane Doe")
-        #expect(ledger.receiveAuthor(SyncedAuthor.noAuthor, for: a, localAuthor: "Jane Doe"))
+        #expect(ledger.receiveAuthor(SyncedAuthor.noAuthor, for: a, localAuthor: "Jane Doe") == true)
         #expect(ledger.reconcile([document(author: nil)], now: t0) == ReconcilePlan())
     }
 
@@ -186,21 +186,21 @@ struct SyncAuthorTests {
     /// and is sent over iCloud's.
     @Test func authorChangedHereWinsOverAnOlderOneFromICloud() {
         var ledger = makeLedger(syncedAuthor: "Old Name")
-        #expect(!ledger.receiveAuthor("Their Name", for: a, localAuthor: "My Name"))
+        #expect(ledger.receiveAuthor("Their Name", for: a, localAuthor: "My Name") == false)
         #expect(ledger.entry(for: a)?.syncedAuthor == "Their Name")
         #expect(ledger.reconcile([document(author: "My Name")], now: t0).saves == [book])
     }
 
     @Test func aRecordThatDoesntSayChangesNothing() {
         var ledger = makeLedger(syncedAuthor: "Jane Doe")
-        #expect(!ledger.receiveAuthor(nil, for: a, localAuthor: "Jane Doe"))
-        #expect(!ledger.receiveAuthor(nil, for: a, localAuthor: nil))
+        #expect(ledger.receiveAuthor(nil, for: a, localAuthor: "Jane Doe") == false)
+        #expect(ledger.receiveAuthor(nil, for: a, localAuthor: nil) == false)
         #expect(ledger.entry(for: a)?.syncedAuthor == "Jane Doe")
     }
 
     @Test func theSameAuthorIsRecorded() {
         var ledger = makeLedger(syncedAuthor: nil)
-        #expect(!ledger.receiveAuthor("Jane Doe", for: a, localAuthor: "Jane Doe"))
+        #expect(ledger.receiveAuthor("Jane Doe", for: a, localAuthor: "Jane Doe") == false)
         #expect(ledger.entry(for: a)?.syncedAuthor == "Jane Doe")
     }
 

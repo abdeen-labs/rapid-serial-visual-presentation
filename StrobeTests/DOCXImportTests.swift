@@ -312,6 +312,7 @@ struct DOCXImportTests {
         let result = try DocumentImportPipeline.extractWordsAndChapters(from: url)
         #expect(result.sourceType == .docx)
         #expect(result.title == "The Plan")
+        #expect(result.author == "Someone")
         #expect(result.words == ["Overview", "It", "works", "2000", "BCE", "well.", "Next", "part", "More", "text."])
         #expect(result.chapters == [Chapter(title: "Overview", wordIndex: 0), Chapter(title: "Next part", wordIndex: 6)])
         #expect(result.complexityScores.count == result.words.count)

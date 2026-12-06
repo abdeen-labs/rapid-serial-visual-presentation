@@ -6,6 +6,8 @@ nonisolated struct DOCXExtractionResult {
     let chapters: [Chapter]
     let title: String?
     var blockEnds: BlockEnds = .none
+    /// Its author as one line (``AuthorNames``), from its core properties.
+    var author: String? = nil
 }
 
 /// Reads a Word document (`.docx`, Office Open XML) as the text it shows.
@@ -77,7 +79,8 @@ nonisolated enum DOCXTextExtractor {
             words: structured.words,
             chapters: structured.chapters,
             title: package.coreTitle ?? content.titleStyleText ?? structured.leadingTitle,
-            blockEnds: structured.blockEnds
+            blockEnds: structured.blockEnds,
+            author: package.coreAuthor
         )
     }
 
@@ -171,22 +174,31 @@ nonisolated struct DOCXPackage {
     }
 
     /// The document's own title, from its core properties.
-    var coreTitle: String? {
+    var coreTitle: String? { coreProperty("title") }
+
+    /// Who wrote the document, as one line (``AuthorNames``): its core
+    /// properties' creator, which Word fills in with the account's name, so
+    /// one that reads as a username or the software is dropped.
+    var coreAuthor: String? { coreProperty("creator").flatMap { AuthorNames.byline([$0]) } }
+
+    /// The text of the first `name` element in the core properties
+    /// (`dc:title`, `dc:creator`), or nil when it's missing or blank.
+    private func coreProperty(_ name: String) -> String? {
         let path = relationships(of: "").first { $0.type.hasSuffix("/core-properties") }
             .flatMap { Self.resolve($0.target, relativeTo: "") } ?? "docProps/core.xml"
         guard let data = read(path) else { return nil }
-        var title = ""
-        var inTitle = false
+        var value = ""
+        var isInside = false
         var found = false
         try? OOXMLEventParser.parse(data, start: { element, _, _ in
-            if !found, element.name == "title" { inTitle = true }
+            if !found, element.name == name { isInside = true }
             return false
         }, end: { element, _ in
-            if inTitle, element.name == "title" { inTitle = false; found = true }
+            if isInside, element.name == name { isInside = false; found = true }
         }, characters: { text in
-            if inTitle { title += text }
+            if isInside { value += text }
         })
-        let trimmed = StructuredText.collapsingWhitespace(title)
+        let trimmed = StructuredText.collapsingWhitespace(value)
         return trimmed.isEmpty ? nil : trimmed
     }
 

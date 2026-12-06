@@ -1,5 +1,5 @@
 import Foundation
-import UniformTypeIdentifiers
+internal import UniformTypeIdentifiers
 
 /// Reads a web address out of what someone typed or pasted, for Add
 /// Article (``AddArticleView``).

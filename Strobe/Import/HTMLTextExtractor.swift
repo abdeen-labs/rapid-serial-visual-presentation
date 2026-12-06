@@ -6,6 +6,8 @@ nonisolated struct HTMLExtractionResult {
     let chapters: [Chapter]
     let title: String?
     var blockEnds: BlockEnds = .none
+    /// Its author as one line (``AuthorNames``), from `<meta name="author">`.
+    var author: String? = nil
 }
 
 /// Reads an HTML file (`.html`, `.htm`, `.xhtml`) or a Safari web archive
@@ -43,21 +45,27 @@ nonisolated enum HTMLTextExtractor {
         readsTables: true
     )
 
-    static func extractWordsAndChapters(from url: URL, isWebArchive: Bool) throws -> HTMLExtractionResult {
+    /// With `removingGutenbergBoilerplate`, Project Gutenberg's header and
+    /// footer elements are left out (``GutenbergBoilerplate``).
+    static func extractWordsAndChapters(
+        from url: URL, isWebArchive: Bool, removingGutenbergBoilerplate: Bool = false
+    ) throws -> HTMLExtractionResult {
         let limit = isWebArchive ? maxWebArchiveBytes : maxBytes
         guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= limit,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             throw DocumentImportError.noReadableText
         }
         let html = isWebArchive ? try webArchiveHTML(data) : decode(data)
-        return try extract(html: html)
+        return try extract(html: html, removingGutenbergBoilerplate: removingGutenbergBoilerplate)
     }
 
-    static func extract(html: String) throws -> HTMLExtractionResult {
+    static func extract(html: String, removingGutenbergBoilerplate: Bool = false) throws -> HTMLExtractionResult {
         let pageTitle = title(in: html)
         let section = readableSection(of: html)
         try Task.checkCancellation()
-        let content = EPUBContent.parse(Data(section.utf8), options: webPage)
+        let content = EPUBContent.parse(
+            Data(section.utf8), options: webPage, removingGutenbergBoilerplate: removingGutenbergBoilerplate
+        )
         try Task.checkCancellation()
         let blocks = Self.blocks(of: content)
         let structured = try StructuredText.assemble(blocks)
@@ -66,7 +74,8 @@ nonisolated enum HTMLTextExtractor {
             words: structured.words,
             chapters: structured.chapters,
             title: title(pageTitle: pageTitle, firstHeading: firstHeading) ?? structured.leadingTitle,
-            blockEnds: structured.blockEnds
+            blockEnds: structured.blockEnds,
+            author: author(in: html)
         )
     }
 
@@ -100,6 +109,35 @@ nonisolated enum HTMLTextExtractor {
             return firstHeading
         }
         return pageTitle
+    }
+
+    // MARK: - Author
+
+    nonisolated private static let metaPattern = try! NSRegularExpression(
+        pattern: #"<meta\b[^>]*>"#, options: [.caseInsensitive]
+    )
+    nonisolated private static let metaAttributePattern = try! NSRegularExpression(
+        pattern: #"([A-Za-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#
+    )
+
+    /// Who wrote the page, as one line (``AuthorNames/webByline(_:)``): the
+    /// first `<meta name="author">` in its head.
+    static func author(in html: String) -> String? {
+        let source = html as NSString
+        let all = NSRange(location: 0, length: source.length)
+        let head = NSRange(location: 0, length: bodyPattern.firstMatch(in: html, range: all)?.range.location ?? source.length)
+        for meta in metaPattern.matches(in: html, range: head) {
+            var attributes: [String: String] = [:]
+            metaAttributePattern.enumerateMatches(in: html, range: meta.range) { attribute, _, _ in
+                guard let attribute else { return }
+                let value = (2...4).map { attribute.range(at: $0) }.first { $0.location != NSNotFound }
+                let key = source.substring(with: attribute.range(at: 1)).lowercased()
+                if attributes[key] == nil { attributes[key] = value.map { source.substring(with: $0) } ?? "" }
+            }
+            guard attributes["name"]?.lowercased() == "author", let content = attributes["content"] else { continue }
+            return AuthorNames.webByline(EPUBTextExtractor.resolveHTMLEntities(content))
+        }
+        return nil
     }
 
     // MARK: - The page's own text

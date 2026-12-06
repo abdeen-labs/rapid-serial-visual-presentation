@@ -107,6 +107,7 @@ struct ContentView: View {
     private var canOpenAddArticle: Bool {
         !showWelcome && !showSettings && !showStatistics && !showTextInput && !showAddArticle
             && !isImporting && !isReviewingDuplicates && documentPendingCoverEdit == nil
+            && documentPendingAuthorEdit == nil
     }
 
     /// Whether What's New can show: as for a sync question, which goes
@@ -119,9 +120,9 @@ struct ContentView: View {
     /// welcome and any sync question, with no file picker, text entry, or
     /// alert up.
     private var canTakeOpenedFiles: Bool {
-        hasSeenTutorial && !showWelcome && pendingSyncPrompt == nil && !showTextInput && !isImporting
-            && documentPendingRename == nil && documentPendingDeletion == nil
-            && documentPendingCoverEdit == nil
+        hasSeenTutorial && !showWelcome && pendingSyncPrompt == nil && !showTextInput && !showAddArticle
+            && !isImporting && documentPendingRename == nil && documentPendingDeletion == nil
+            && documentPendingCoverEdit == nil && documentPendingAuthorEdit == nil
             && importError == nil && persistenceError == nil
     }
 

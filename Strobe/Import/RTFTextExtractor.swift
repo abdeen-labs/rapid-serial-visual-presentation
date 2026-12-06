@@ -6,6 +6,8 @@ nonisolated struct RTFExtractionResult {
     let chapters: [Chapter]
     let title: String?
     var blockEnds: BlockEnds = .none
+    /// Its author as one line (``AuthorNames``), from `\info\author`.
+    var author: String? = nil
 }
 
 /// Reads a rich text document (`.rtf`, or the text of an `.rtfd` package)
@@ -47,7 +49,8 @@ nonisolated enum RTFTextExtractor {
             words: structured.words,
             chapters: structured.chapters,
             title: content.title ?? structured.leadingTitle,
-            blockEnds: structured.blockEnds
+            blockEnds: structured.blockEnds,
+            author: content.author.flatMap { AuthorNames.byline([$0]) }
         )
     }
 
@@ -66,7 +69,7 @@ nonisolated enum RTFTextExtractor {
     }
 
     /// The blocks of a rich text document, its notes last, and its title.
-    static func read(_ data: Data) throws -> (blocks: [TextBlock], title: String?) {
+    static func read(_ data: Data) throws -> (blocks: [TextBlock], title: String?, author: String?) {
         let start = String(decoding: data.prefix(16), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         guard start.hasPrefix("{\\rtf") else { throw DocumentImportError.noReadableText }
@@ -86,9 +89,10 @@ nonisolated struct RTFReader {
         case skip
         case fontTable
         case styleSheet
-        /// The document's properties: only its title is read.
+        /// The document's properties: only its title and author are read.
         case info
         case title
+        case author
         case fieldInstruction
         case listText
         /// An embedded object: only its result is read.
@@ -174,6 +178,7 @@ nonisolated struct RTFReader {
     private var styleEntry: StyleEntry?
     private var fields: [(depth: Int, instruction: String)] = []
     private var title = ""
+    private var author = ""
     private var pendingBytes: [UInt8] = []
     private var pendingFont: Int?
     /// Characters still to skip after a Unicode escape: its fallback.
@@ -255,7 +260,7 @@ nonisolated struct RTFReader {
     }
 
     /// The document's blocks with its notes after them, and its title.
-    mutating func finish() -> (blocks: [TextBlock], title: String?) {
+    mutating func finish() -> (blocks: [TextBlock], title: String?, author: String?) {
         flush()
         while targets.count > 1 { closeNote() }
         state.destination = .text
@@ -263,7 +268,12 @@ nonisolated struct RTFReader {
         var body = targets[0]
         Self.closeCell(&body)
         let documentTitle = StructuredText.collapsingWhitespace(title)
-        return (body.blocks + footnotes + endnotes, documentTitle.isEmpty ? nil : documentTitle)
+        let documentAuthor = StructuredText.collapsingWhitespace(author)
+        return (
+            body.blocks + footnotes + endnotes,
+            documentTitle.isEmpty ? nil : documentTitle,
+            documentAuthor.isEmpty ? nil : documentAuthor
+        )
     }
 
     // MARK: Groups
@@ -353,6 +363,8 @@ nonisolated struct RTFReader {
             state.destination = .info
         case "title":
             if state.destination == .info { state.destination = .title }
+        case "author":
+            if state.destination == .info { state.destination = .author }
         case "field":
             fields.append((depth: depth, instruction: ""))
         case "fldinst":
@@ -556,6 +568,8 @@ nonisolated struct RTFReader {
             targets[targets.count - 1].label += string
         case .title:
             title += string
+        case .author:
+            author += string
         case .fieldInstruction:
             if let last = fields.indices.last, fields[last].instruction.utf16.count < 1024 {
                 fields[last].instruction += string

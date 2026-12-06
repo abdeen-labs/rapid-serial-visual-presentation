@@ -230,7 +230,8 @@ enum DocumentImportPipeline {
             try Task.checkCancellation()
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
-                sourceType: .docx, title: result.title, blockEnds: result.blockEnds
+                sourceType: .docx, title: result.title, blockEnds: result.blockEnds,
+                author: result.author
             )
         case .rtf:
             let result = try RTFTextExtractor.extractWordsAndChapters(from: url)
@@ -239,16 +240,22 @@ enum DocumentImportPipeline {
             try Task.checkCancellation()
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
-                sourceType: .rtf, title: result.title, blockEnds: result.blockEnds
+                sourceType: .rtf, title: result.title, blockEnds: result.blockEnds,
+                author: result.author
             )
         case .html, .webArchive:
-            let result = try HTMLTextExtractor.extractWordsAndChapters(from: url, isWebArchive: type == .webArchive)
+            // Like an EPUB's pages, a Project Gutenberg page loses its header
+            // and license unless cleaning is off.
+            let result = try HTMLTextExtractor.extractWordsAndChapters(
+                from: url, isWebArchive: type == .webArchive, removingGutenbergBoilerplate: cleaningLevel != .none
+            )
             try Task.checkCancellation()
             let complexity = WordComplexityAnalyzer.analyzeComplexity(result.words)
             try Task.checkCancellation()
             return ImportResult(
                 words: result.words, complexityScores: complexity, chapters: result.chapters,
-                sourceType: type, title: result.title, blockEnds: result.blockEnds
+                sourceType: type, title: result.title, blockEnds: result.blockEnds,
+                author: result.author
             )
         case .unknown:
             throw DocumentImportError.unsupportedFileType
