@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ApplicationDescription</key>
+	<string>Strobe is a speed reader that shows books, papers, and articles one word at a time, and can read them aloud with a voice that runs on your Mac. Your library stays on your Mac, or in your own private iCloud database with iCloud Sync on. Strobe has no account, ads, or analytics.</string>
+	<key>DeveloperName</key>
+	<string>Jaafar Abdeen</string>
+	<key>Website</key>
+	<string>https://strobefast.app</string>
+	<key>Connections</key>
+	<array>
+		<dict>
+			<key>IsIncoming</key>
+			<false/>
+			<key>Host</key>
+			<string>huggingface.co, *.huggingface.co, *.hf.co</string>
+			<key>NetworkProtocol</key>
+			<string>TCP</string>
+			<key>Port</key>
+			<string>443</string>
+			<key>Purpose</key>
+			<string>Downloads the Read Aloud voice (about 160 MB) from Hugging Face when you first turn on Read Aloud, and later any voice you don't have yet. After that, reading aloud works offline.</string>
+			<key>DenyConsequences</key>
+			<string>If you deny these connections, Read Aloud can't download its voice. Reading works as before.</string>
+		</dict>
+		<dict>
+			<key>IsIncoming</key>
+			<false/>
+			<key>Host</key>
+			<string>*</string>
+			<key>NetworkProtocol</key>
+			<string>TCP</string>
+			<key>Port</key>
+			<string>80, 443</string>
+			<key>Purpose</key>
+			<string>Loads the article, PDF, or EPUB at a link you add with Add Article or share to Strobe, so its text can be imported. A web page loads as it would in a browser, along with what it pulls in from other sites.</string>
+			<key>DenyConsequences</key>
+			<string>If you deny these connections, Strobe can't import from links. Files and pasted text import as before.</string>
+		</dict>
+	</array>
+	<key>Services</key>
+	<array>
+		<dict>
+			<key>Identifier</key>
+			<string>com.apple.CloudKit</string>
+			<key>Name</key>
+			<string>iCloud</string>
+			<key>Purpose</key>
+			<string>With iCloud Sync on, keeps your library, reading positions, and reading statistics in your private iCloud database, so they follow you across your devices.</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>com.apple.aps</string>
+			<key>Name</key>
+			<string>Apple Push Notification service</string>
+			<key>Purpose</key>
+			<string>With iCloud Sync on, lets iCloud tell Strobe when your library changed on another device.</string>
+		</dict>
+	</array>
+</dict>
+</plist>

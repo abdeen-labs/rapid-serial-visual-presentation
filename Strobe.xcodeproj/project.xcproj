@@ -27,6 +27,7 @@
   ],
   "files": [
     { "path": "PrivacyInfo.xcprivacy", "target-membership": [ "Strobe/resources" ] },
+    { "path": "InternetAccessPolicy.plist", "target-membership": [ { "build-phase": "Strobe/resources", "platforms": [ "macos" ] } ] },
     {
       "kind": "folder",
       "path": "Strobe",
