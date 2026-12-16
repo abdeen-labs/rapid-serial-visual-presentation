@@ -37,6 +37,14 @@ nonisolated struct PunctuationMarks: OptionSet, Hashable, Sendable {
     /// - An em dash, `--`, or ellipsis fused between two words
     ///   (`elements—stone`, `wait...what`) counts as if it were trailing. An
     ///   internal en dash or hyphen (`1990–1995`, `well-known`) does not.
+    static func marks(in word: String) -> PunctuationMarks {
+        // Fast bare-byte check: ~80% of words contain no pause-worthy marks at all.
+        guard word.utf8.contains(where: { markCandidateByte[Int($0)] }) else {
+            return []
+        }
+        return scanMarks(in: word)
+    }
+
     /// Bytes that can contribute to a pause-worthy punctuation mark: the 11
     /// ASCII pause/bracket marks plus any non-ASCII lead/continuation byte.
     private static let markCandidateByte: [Bool] = {
@@ -61,14 +69,6 @@ nonisolated struct PunctuationMarks: OptionSet, Hashable, Sendable {
         }
         return table
     }()
-
-    static func marks(in word: String) -> PunctuationMarks {
-        // Fast bare-byte check: ~80% of words contain no pause-worthy marks at all.
-        guard word.utf8.contains(where: { markCandidateByte[Int($0)] }) else {
-            return []
-        }
-        return scanMarks(in: word)
-    }
 
     /// Kept out of line so ``marks(in:)`` stays a bare byte scan for ordinary words.
     @inline(never)

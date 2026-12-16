@@ -305,8 +305,15 @@ struct EPUBContent {
         let utf8 = body.utf8
         var start = utf8.startIndex
         let end = utf8.endIndex
-        while start < end && utf8[start] == 0x2F { // '/'
-            utf8.formIndex(after: &start)
+        while start < end {
+            let b = utf8[start]
+            if b == 0x2F || (b < 0x80 && isASCIIWhitespace(b)) { // '/' or ASCII whitespace (e.g. `</ table>`)
+                utf8.formIndex(after: &start)
+            } else if b >= 0x80 && body.unicodeScalars[start].properties.isWhitespace {
+                start = body.unicodeScalars.index(after: start)
+            } else {
+                break
+            }
         }
         var nameEnd = start
         var isAllASCII = true

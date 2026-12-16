@@ -1,5 +1,4 @@
 import SwiftUI
-import os
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -452,27 +451,26 @@ struct WordView: View, Equatable {
         return min(max(idealOffset, -slack), slack)
     }
 
-    /// Thread-safe cache of measured (before, anchor, after) widths keyed by
-    /// (word, font, fontSize), so repeated words (~70%+ of prose) resolve in
-    /// O(1) without invoking AppKit/UIKit text measurement on every word tick.
-    private nonisolated struct WidthCacheKey: Hashable, Sendable {
+    private struct WidthCacheKey: Hashable {
         let word: String
         let font: ReaderFont
         let sizeTenths: Int
     }
 
-    private nonisolated struct MeasuredWidths: Sendable {
+    private struct MeasuredWidths {
         let before: CGFloat
         let anchor: CGFloat
         let after: CGFloat
     }
 
-    private nonisolated static let widthCache = OSAllocatedUnfairLock<[WidthCacheKey: MeasuredWidths]>(initialState: [:])
-    private nonisolated static let maxWidthCacheEntries = 4_096
+    private static var widthCache: [WidthCacheKey: MeasuredWidths] = [:]
+    private static let maxWidthCacheEntries = 4_096
 
     /// Measures (or returns cached) widths of a word's before, anchor, and
-    /// after segments at the reader's base font and size.
-    nonisolated static func measuredWidths(
+    /// after segments at the reader's base font and size, so repeated words
+    /// resolve in O(1) without invoking AppKit/UIKit text measurement on every
+    /// word tick.
+    static func measuredWidths(
         for word: String,
         before: String,
         anchor: String,
@@ -482,7 +480,7 @@ struct WordView: View, Equatable {
         fontSize: CGFloat
     ) -> (before: CGFloat, anchor: CGFloat, after: CGFloat) {
         let key = WidthCacheKey(word: word, font: font, sizeTenths: Int((fontSize * 10).rounded()))
-        if let cached = widthCache.withLock({ $0[key] }) {
+        if let cached = widthCache[key] {
             return (cached.before, cached.anchor, cached.after)
         }
 
@@ -494,44 +492,10 @@ struct WordView: View, Equatable {
             : [.font: font.platformFont(size: fontSize, bold: true)]
         let anchorWidth = anchor.isEmpty ? 0 : ceil((anchor as NSString).size(withAttributes: anchorAttrs).width)
 
-        widthCache.withLock { cache in
-            if cache.count >= maxWidthCacheEntries {
-                cache.removeAll(keepingCapacity: true)
-            }
-            cache[key] = MeasuredWidths(before: beforeWidth, anchor: anchorWidth, after: afterWidth)
+        if widthCache.count >= maxWidthCacheEntries {
+            widthCache.removeAll(keepingCapacity: true)
         }
+        widthCache[key] = MeasuredWidths(before: beforeWidth, anchor: anchorWidth, after: afterWidth)
         return (beforeWidth, anchorWidth, afterWidth)
-    }
-
-    /// Convenience used by benchmarks to measure a word end-to-end through the
-    /// exact `WordView` parts + cached measurement path.
-    nonisolated static func measureWordForLayout(_ word: String, font: ReaderFont, fontSize: CGFloat) -> (before: CGFloat, anchor: CGFloat, after: CGFloat) {
-        let key = WidthCacheKey(word: word, font: font, sizeTenths: Int((fontSize * 10).rounded()))
-        if let cached = widthCache.withLock({ $0[key] }) {
-            return (cached.before, cached.anchor, cached.after)
-        }
-        let (_, anchorStart) = Self.redIndexAndStart(of: word)
-        let before: String
-        let anchor: String
-        let after: String
-        if let start = anchorStart {
-            let end = word.index(after: start)
-            before = start > word.startIndex ? String(word[..<start]) : ""
-            anchor = String(word[start..<end])
-            after = end < word.endIndex ? String(word[end...]) : ""
-        } else {
-            before = word
-            anchor = ""
-            after = ""
-        }
-        return measuredWidths(
-            for: word,
-            before: before,
-            anchor: anchor,
-            after: after,
-            isArabic: Self.isArabic(word),
-            font: font,
-            fontSize: fontSize
-        )
     }
 }

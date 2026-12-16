@@ -185,10 +185,7 @@ struct ReaderView: View {
     /// mid-load can't overwrite the saved position with the empty state.
     private func loadDocumentIfNeeded() async {
         guard !isLoaded else { return }
-        async let wordsTask = document.loadReadingWordsAsync()
-        async let scoresTask = document.loadComplexityScoresAsync()
-        async let blockEndsTask = document.loadBlockEndsAsync()
-        let (words, scores, blockEnds) = await (wordsTask, scoresTask, blockEndsTask)
+        let (words, scores, blockEnds) = await document.loadAllReadingDataAsync()
         let effectiveIndex = startingWordIndex ?? document.currentWordIndex
         // The saved position, not the starting one: opening at a chapter
         // counts as moving there.
@@ -1538,6 +1535,8 @@ private struct ReaderProgressView: View {
     private final class PausedSnapshot {
         var progress: Double = 0
         var remainingWords: Int = 0
+        var currentIndex: Int = 0
+        var wordCount: Int = 0
     }
 
     let engine: RSVPEngine
@@ -1549,15 +1548,24 @@ private struct ReaderProgressView: View {
     @State private var width: CGFloat = 0
     @State private var pausedSnapshot = PausedSnapshot()
 
-    private func displayState() -> (progress: Double, remainingWords: Int) {
+    private func displayState() -> (progress: Double, remainingWords: Int, currentIndex: Int, wordCount: Int) {
         if engine.isPlaying {
-            return (pausedSnapshot.progress, pausedSnapshot.remainingWords)
+            return (
+                pausedSnapshot.progress,
+                pausedSnapshot.remainingWords,
+                pausedSnapshot.currentIndex,
+                pausedSnapshot.wordCount
+            )
         }
         let progress = engine.progress
-        let remainingWords = max(0, engine.words.count - 1 - engine.currentIndex)
+        let wordCount = engine.words.count
+        let currentIndex = engine.currentIndex
+        let remainingWords = max(0, wordCount - 1 - currentIndex)
         pausedSnapshot.progress = progress
         pausedSnapshot.remainingWords = remainingWords
-        return (progress, remainingWords)
+        pausedSnapshot.currentIndex = currentIndex
+        pausedSnapshot.wordCount = wordCount
+        return (progress, remainingWords, currentIndex, wordCount)
     }
 
     var body: some View {
@@ -1572,6 +1580,9 @@ private struct ReaderProgressView: View {
 
         VStack(spacing: 10) {
             ReadingProgressBar(progress: progress, height: isScrubbing ? 8 : 4)
+                // Don't sweep the bar from the last paused position during the
+                // bottom bar's play/pause fade-in.
+                .animation(nil, value: progress)
                 .frame(height: 8)
 
             ReaderProgressLabels(percent: percent, minutesLeft: minutesLeft)
@@ -1606,7 +1617,12 @@ private struct ReaderProgressView: View {
         .animation(.easeOut(duration: 0.15), value: isScrubbing)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Reading progress")
-        .accessibilityValue(accessibilityValue(percent: percent, minutesLeft: minutesLeft))
+        .accessibilityValue(accessibilityValue(
+            percent: percent,
+            minutesLeft: minutesLeft,
+            currentIndex: state.currentIndex,
+            wordCount: state.wordCount
+        ))
         .accessibilityAdjustableAction { direction in
             // Step ~1% per adjustment — single-word steps made the scrubber
             // unusable with VoiceOver on book-length documents.
@@ -1625,8 +1641,8 @@ private struct ReaderProgressView: View {
         }
     }
 
-    private func accessibilityValue(percent: Int, minutesLeft: Int?) -> String {
-        var parts = ["\(percent) percent", "word \(engine.currentIndex + 1) of \(engine.words.count)"]
+    private func accessibilityValue(percent: Int, minutesLeft: Int?, currentIndex: Int, wordCount: Int) -> String {
+        var parts = ["\(percent) percent", "word \(currentIndex + 1) of \(wordCount)"]
         if let minutesLeft {
             parts.append("\(ReadingTime.spokenLabel(minutes: minutesLeft)) left")
         }

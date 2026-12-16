@@ -160,6 +160,53 @@ final class Document {
         return decoded
     }
 
+    /// Concurrently decodes words, complexity scores, and block ends off the
+    /// main actor, reusing any values already cached in memory. Captures only
+    /// `Sendable` blobs before spawning detached decoders so `Document` never
+    /// crosses an isolation boundary.
+    func loadAllReadingDataAsync() async -> (words: [String], complexityScores: [Float]?, blockEnds: BlockEnds) {
+        let existingWords = cachedWords
+        let existingComplexity = cachedComplexity
+        let existingBlockEnds = cachedBlockEnds
+
+        let wordsData = existingWords == nil ? wordsBlob : nil
+        let legacyWords = (existingWords == nil && wordsData?.isEmpty != false) ? words : []
+        let complexityData = existingComplexity == nil ? complexityBlob : nil
+        let blockEndsData = existingBlockEnds == nil ? blockEndsBlob : nil
+
+        async let resolvedWords: [String] = {
+            if let existingWords { return existingWords }
+            if let wordsData, !wordsData.isEmpty {
+                return await Task.detached(priority: .userInitiated) {
+                    WordStorage.decode(wordsData)
+                }.value
+            }
+            return legacyWords
+        }()
+        async let resolvedComplexity: [Float]? = {
+            if let existingComplexity { return existingComplexity }
+            guard let complexityData, !complexityData.isEmpty else { return nil }
+            return await Task.detached(priority: .userInitiated) {
+                ComplexityStorage.decode(complexityData)
+            }.value
+        }()
+        async let resolvedBlockEnds: BlockEnds = {
+            if let existingBlockEnds { return existingBlockEnds }
+            guard let blockEndsData, !blockEndsData.isEmpty else { return .none }
+            return await Task.detached(priority: .userInitiated) {
+                BlockEndStorage.decode(blockEndsData)
+            }.value
+        }()
+
+        let (decodedWords, decodedComplexity, decodedBlockEnds) = await (
+            resolvedWords, resolvedComplexity, resolvedBlockEnds
+        )
+        cachedWords = decodedWords
+        cachedComplexity = decodedComplexity
+        cachedBlockEnds = decodedBlockEnds
+        return (decodedWords, decodedComplexity, decodedBlockEnds)
+    }
+
     /// Stores freshly computed complexity scores (a backfill for documents
     /// imported before complexity timing existed) and refreshes the cache.
     /// The reading-time estimate's pace was timed without them, so it's

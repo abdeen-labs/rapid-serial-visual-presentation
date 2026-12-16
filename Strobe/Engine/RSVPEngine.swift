@@ -800,20 +800,6 @@ final class RSVPEngine {
     /// `percentPerLetter > 0` regardless of length — it marks a clause
     /// boundary, not a long word. Pass `punctuationBonus: false` when
     /// punctuation pauses already time that boundary.
-    /// Lookup table for ASCII punctuation matching `CharacterSet.punctuationCharacters`,
-    /// avoiding Foundation `NSString` bridging and allocations on the hot path.
-    nonisolated private static let asciiPunctuationTable: [Bool] = (0..<128).map {
-        CharacterSet.punctuationCharacters.contains(Unicode.Scalar($0)!)
-    }
-
-    @inline(__always)
-    nonisolated private static func isPunctuationScalar(_ scalar: Unicode.Scalar) -> Bool {
-        if scalar.value < 128 {
-            return asciiPunctuationTable[Int(scalar.value)]
-        }
-        return CharacterSet.punctuationCharacters.contains(scalar)
-    }
-
     nonisolated static func smartTimingMultiplier(
         for word: String,
         percentPerLetter: Double = 4.0,
@@ -885,6 +871,20 @@ final class RSVPEngine {
         }
 
         return multiplier
+    }
+
+    /// Lookup table for ASCII punctuation matching `CharacterSet.punctuationCharacters`,
+    /// avoiding Foundation `NSString` bridging and allocations on the hot path.
+    nonisolated private static let asciiPunctuationTable: [Bool] = (0..<128).map {
+        CharacterSet.punctuationCharacters.contains(Unicode.Scalar($0)!)
+    }
+
+    @inline(__always)
+    nonisolated private static func isPunctuationScalar(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.value < 128 {
+            return asciiPunctuationTable[Int(scalar.value)]
+        }
+        return CharacterSet.punctuationCharacters.contains(scalar)
     }
 
     /// Maps a hold-to-read vertical drag to a temporary WPM. Movement within
