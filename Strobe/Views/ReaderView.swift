@@ -185,9 +185,10 @@ struct ReaderView: View {
     /// mid-load can't overwrite the saved position with the empty state.
     private func loadDocumentIfNeeded() async {
         guard !isLoaded else { return }
-        let words = await document.loadReadingWordsAsync()
-        let scores = await document.loadComplexityScoresAsync()
-        let blockEnds = await document.loadBlockEndsAsync()
+        async let wordsTask = document.loadReadingWordsAsync()
+        async let scoresTask = document.loadComplexityScoresAsync()
+        async let blockEndsTask = document.loadBlockEndsAsync()
+        let (words, scores, blockEnds) = await (wordsTask, scoresTask, blockEndsTask)
         let effectiveIndex = startingWordIndex ?? document.currentWordIndex
         // The saved position, not the starting one: opening at a chapter
         // counts as moving there.
@@ -1530,7 +1531,15 @@ private struct HandsFreeLabelView: View {
 /// The reading position on the library's progress bar, with the share read
 /// and the time left under it. Pressing anywhere on it seeks there, and the
 /// bar thickens while it's held. VoiceOver adjusts it in 1% steps.
+///
+/// Reads `engine.progress` and `engine.currentIndex` only while paused so the
+/// hidden bottom bar isn't re-evaluated on every word tick during playback.
 private struct ReaderProgressView: View {
+    private final class PausedSnapshot {
+        var progress: Double = 0
+        var remainingWords: Int = 0
+    }
+
     let engine: RSVPEngine
     /// The speed the time left is worked out at: the slider's while it's
     /// dragged, so the time follows it.
@@ -1538,12 +1547,25 @@ private struct ReaderProgressView: View {
     @Binding var showCompletion: Bool
     @State private var isScrubbing = false
     @State private var width: CGFloat = 0
+    @State private var pausedSnapshot = PausedSnapshot()
+
+    private func displayState() -> (progress: Double, remainingWords: Int) {
+        if engine.isPlaying {
+            return (pausedSnapshot.progress, pausedSnapshot.remainingWords)
+        }
+        let progress = engine.progress
+        let remainingWords = max(0, engine.words.count - 1 - engine.currentIndex)
+        pausedSnapshot.progress = progress
+        pausedSnapshot.remainingWords = remainingWords
+        return (progress, remainingWords)
+    }
 
     var body: some View {
-        let progress = engine.progress
+        let state = displayState()
+        let progress = state.progress
+        let remainingWords = state.remainingWords
         // As in the library, past the first word it never reads 0%.
         let percent = progress > 0 ? max(1, Int(progress * 100)) : 0
-        let remainingWords = max(0, engine.words.count - 1 - engine.currentIndex)
         let minutesLeft = remainingWords > 0
             ? ReadingTime.minutes(words: remainingWords, wordsPerMinute: wordsPerMinute)
             : nil

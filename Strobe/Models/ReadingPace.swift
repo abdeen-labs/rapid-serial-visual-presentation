@@ -100,18 +100,25 @@ final class ReadingPace {
               entries[key.documentID]?.key != key,
               pending[key.documentID]?.key != key else { return }
 
-        let wordsBlob = document.wordsBlob
-        let legacyWords = wordsBlob?.isEmpty == false ? [] : document.words
+        let cachedWords = document.cachedReadingWordsIfLoaded
+        let wordsBlob = cachedWords == nil ? document.wordsBlob : nil
+        let legacyWords = (cachedWords == nil && wordsBlob?.isEmpty != false) ? document.words : []
         // Scores only matter with complexity timing on.
-        let complexityBlob = key.timing.complexityTimingEnabled ? document.complexityBlob : nil
-        let blockEndsBlob = document.blockEndsBlob
+        let cachedScores = key.timing.complexityTimingEnabled ? document.cachedComplexityScoresIfLoaded : nil
+        let complexityBlob = (key.timing.complexityTimingEnabled && cachedScores == nil) ? document.complexityBlob : nil
+        let cachedBlockEnds = document.cachedBlockEndsIfLoaded
+        let blockEndsBlob = cachedBlockEnds == nil ? document.blockEndsBlob : nil
         let chapters = document.chapters
         let task = Task {
             let factor = await Task.detached(priority: .utility) {
-                let words = wordsBlob.flatMap { $0.isEmpty ? nil : WordStorage.decode($0) } ?? legacyWords
-                let scores = complexityBlob.flatMap { $0.isEmpty ? nil : ComplexityStorage.decode($0) }
+                let words = cachedWords
+                    ?? wordsBlob.flatMap { $0.isEmpty ? nil : WordStorage.decode($0) }
+                    ?? legacyWords
+                let scores = cachedScores
+                    ?? complexityBlob.flatMap { $0.isEmpty ? nil : ComplexityStorage.decode($0) }
+                let blockEnds = cachedBlockEnds ?? BlockEndStorage.decode(blockEndsBlob)
                 return ReadingPace.factor(
-                    words: words, complexityScores: scores, blockEnds: BlockEndStorage.decode(blockEndsBlob),
+                    words: words, complexityScores: scores, blockEnds: blockEnds,
                     chapters: chapters, timing: key.timing
                 )
             }.value
@@ -157,10 +164,14 @@ final class ReadingPace {
         timing: ReaderSettings.TimingSnapshot
     ) -> Double {
         guard !words.isEmpty else { return 1 }
-        let chapterStarts = RSVPEngine.announcedChapters(chapters, wordCount: words.count)
+        let chapterStarts = chapters.isEmpty ? [:] : RSVPEngine.announcedChapters(chapters, wordCount: words.count)
         // As the engine loads them.
-        let blockEnds = blockEnds.droppingEnds(beforeChapterStarts: chapterStarts.keys)
-        let breakIntervals = RSVPEngine.sentenceBreakInterval(timing: timing, baseInterval: 1)
+        let blockEnds = (blockEnds.isEmpty || chapterStarts.isEmpty)
+            ? blockEnds
+            : blockEnds.droppingEnds(beforeChapterStarts: chapterStarts.keys)
+        let checkBreaks = timing.sentenceBreakEnabled && timing.sentenceBreakLength > 0
+        let breakIntervals = checkBreaks ? RSVPEngine.sentenceBreakInterval(timing: timing, baseInterval: 1) : 0
+        let hasChapters = !chapterStarts.isEmpty
         var total = 0.0
         for index in words.indices {
             total += RSVPEngine.interval(
@@ -171,11 +182,11 @@ final class ReadingPace {
                 timing: timing,
                 baseInterval: 1
             )
-            if RSVPEngine.breaksAfterWord(
+            if checkBreaks, RSVPEngine.breaksAfterWord(
                 at: index,
                 in: words,
                 blockEnds: blockEnds,
-                nextWordStartsChapter: chapterStarts[index + 1] != nil,
+                nextWordStartsChapter: hasChapters && chapterStarts[index + 1] != nil,
                 timing: timing
             ) {
                 total += breakIntervals

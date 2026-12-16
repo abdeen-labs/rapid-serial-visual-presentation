@@ -656,58 +656,79 @@ enum EPUBTextExtractor {
     /// (the multi-pass predecessor decoded those a second time, and its
     /// dictionary-ordered named pass made the result order-dependent).
     nonisolated static func resolveHTMLEntities(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.utf8.contains(0x26) else { return text }
+        return resolveHTMLEntities(text[...])
+    }
+
+    /// Substring overload that scans UTF-8 bytes directly for `&` and `;`,
+    /// appending literal spans verbatim in bulk.
+    nonisolated static func resolveHTMLEntities(_ text: Substring) -> String {
+        let utf8 = text.utf8
+        let end = utf8.endIndex
+        guard var amp = utf8.firstIndex(of: 0x26) else { return String(text) }
 
         var result = ""
-        result.reserveCapacity(text.count)
-        var i = text.startIndex
+        result.reserveCapacity(utf8.count)
+        var literalStart = utf8.startIndex
 
-        while i < text.endIndex {
-            let char = text[i]
-            guard char == "&" else {
-                result.append(char)
-                i = text.index(after: i)
-                continue
-            }
-
+        while true {
             // Find the terminating ';' within a bounded window.
-            var j = text.index(after: i)
+            let bodyStart = utf8.index(after: amp)
+            var j = bodyStart
             var semicolon: String.Index?
             var steps = 0
-            while j < text.endIndex, steps < maxEntityBodyLength {
-                if text[j] == ";" { semicolon = j; break }
-                if text[j] == "&" { break } // a new '&' can't be inside an entity
-                j = text.index(after: j)
+            while j < end, steps < maxEntityBodyLength {
+                let b = utf8[j]
+                if b == 0x3B { semicolon = j; break } // ';'
+                if b == 0x26 { break } // '&' can't be inside an entity
+                utf8.formIndex(after: &j)
                 steps += 1
             }
 
+            let nextSearch: String.Index
             if let semicolon,
-               let replacement = entityReplacement(String(text[text.index(after: i)..<semicolon])) {
+               let replacement = entityReplacement(text[bodyStart..<semicolon]) {
+                if literalStart < amp {
+                    result.append(contentsOf: text[literalStart..<amp])
+                }
                 result.append(replacement)
-                i = text.index(after: semicolon)
+                nextSearch = utf8.index(after: semicolon)
+                literalStart = nextSearch
             } else {
-                // Not a valid entity — emit the '&' literally and continue.
-                result.append(char)
-                i = text.index(after: i)
+                // Not a valid entity — keep '&' inside the pending literal span.
+                nextSearch = bodyStart
             }
+
+            guard nextSearch < end, let nextAmp = utf8[nextSearch..<end].firstIndex(of: 0x26) else {
+                break
+            }
+            amp = nextAmp
         }
 
+        if literalStart < end {
+            result.append(contentsOf: text[literalStart..<end])
+        }
         return result
     }
 
     /// Replacement for an entity body (`amp`, `#65`, `#x41`, …), or nil if invalid.
-    nonisolated private static func entityReplacement(_ body: String) -> String? {
-        if body.hasPrefix("#x") || body.hasPrefix("#X") {
-            guard let codePoint = UInt32(body.dropFirst(2), radix: 16),
+    nonisolated private static func entityReplacement(_ body: Substring) -> String? {
+        let utf8 = body.utf8
+        guard let first = utf8.first else { return nil }
+        if first == 0x23 { // '#'
+            let afterHash = utf8.index(after: utf8.startIndex)
+            guard afterHash < utf8.endIndex else { return nil }
+            let second = utf8[afterHash]
+            if second == 0x78 || second == 0x58 { // 'x' or 'X'
+                guard let codePoint = UInt32(body[utf8.index(after: afterHash)...], radix: 16),
+                      let scalar = Unicode.Scalar(codePoint) else { return nil }
+                return String(Character(scalar))
+            }
+            guard let codePoint = UInt32(body[afterHash...]),
                   let scalar = Unicode.Scalar(codePoint) else { return nil }
             return String(Character(scalar))
         }
-        if body.hasPrefix("#") {
-            guard let codePoint = UInt32(body.dropFirst(1)),
-                  let scalar = Unicode.Scalar(codePoint) else { return nil }
-            return String(Character(scalar))
-        }
-        return htmlEntityMap[body]
+        return htmlEntityMap[String(body)]
     }
 }
 

@@ -295,17 +295,24 @@ struct PassageView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(0..<chunks.count, id: \.self) { idx in
+                            let range = chunks.range(at: idx)
+                            let localCurrent = range.contains(engine.currentIndex) ? engine.currentIndex : nil
+                            let localPrimaryMatch: Range<Int>? = currentMatchRange.flatMap {
+                                $0.overlaps(range) ? $0 : nil
+                            }
                             WordChunkView(
                                 words: words,
-                                range: chunks.range(at: idx),
-                                currentIndex: engine.currentIndex,
+                                range: range,
+                                localCurrentIndex: localCurrent,
                                 matchSet: matchSet,
-                                currentMatchRange: currentMatchRange,
+                                hasActiveSearch: !matchSet.isEmpty,
+                                localCurrentMatchRange: localPrimaryMatch,
                                 font: readerFont,
                                 tone: textTone,
                                 highlight: highlightColor,
                                 onTap: handleWordTap
                             )
+                            .equatable()
                             .id(idx)
                             .padding(.horizontal, 18)
                             .onAppear { renderedChunks.insert(idx) }
@@ -524,8 +531,21 @@ struct PassageView: View {
         results.reserveCapacity(min(words.count, 256))
 
         if tokens.count == 1 {
-            for (i, word) in words.enumerated() where word.contains(first) {
-                results.append(i..<(i + 1))
+            let needleBytes = Array(first.utf8)
+            let isASCIINeedle = needleBytes.allSatisfy { $0 < 0x80 }
+            if isASCIINeedle, let firstByte = needleBytes.first {
+                let needleLen = needleBytes.count
+                for (i, word) in words.enumerated() {
+                    let utf8 = word.utf8
+                    guard utf8.count >= needleLen else { continue }
+                    if Self.asciiWordContains(word, needle: needleBytes, firstByte: firstByte, fallback: first) {
+                        results.append(i..<(i + 1))
+                    }
+                }
+            } else {
+                for (i, word) in words.enumerated() where word.contains(first) {
+                    results.append(i..<(i + 1))
+                }
             }
             return results
         }
@@ -583,6 +603,42 @@ struct PassageView: View {
             }
         }
         return results
+    }
+
+    /// Fast UTF-8 byte substring check for ASCII queries on pure-ASCII words,
+    /// falling back to Swift's grapheme-aware `String.contains` when `word`
+    /// contains any non-ASCII byte.
+    nonisolated private static func asciiWordContains(
+        _ word: String,
+        needle: [UInt8],
+        firstByte: UInt8,
+        fallback: String
+    ) -> Bool {
+        let matched: Bool?? = word.utf8.withContiguousStorageIfAvailable { hay -> Bool? in
+            let n = hay.count
+            let m = needle.count
+            guard n >= m else { return false }
+            // Check for any non-ASCII byte and scan for the needle simultaneously.
+            // If a non-ASCII byte is seen before finding a match, fall back so
+            // Unicode canonical-equivalence semantics remain identical.
+            for idx in 0..<n where hay[idx] >= 0x80 {
+                return nil
+            }
+            let limit = n - m
+            var i = 0
+            while i <= limit {
+                if hay[i] == firstByte {
+                    var j = 1
+                    while j < m && hay[i + j] == needle[j] {
+                        j += 1
+                    }
+                    if j == m { return true }
+                }
+                i += 1
+            }
+            return false
+        }
+        return (matched ?? nil) ?? word.contains(fallback)
     }
 
     /// Every word index inside a match — the set driving per-word highlight
@@ -647,27 +703,44 @@ struct PassageView: View {
 // MARK: - Word chunk
 
 /// Renders a contiguous slice of words in a flowing layout. Lifted out of
-/// `PassageView` so SwiftUI can diff and re-render chunks independently,
-/// keeping per-tap rerenders cheap on long documents.
-private struct WordChunkView: View {
+/// `PassageView` and `Equatable` on chunk-local state so tapping a word or
+/// stepping through search matches only re-renders the 1–2 affected chunks.
+private struct WordChunkView: View, Equatable {
     let words: [String]
     let range: Range<Int>
-    let currentIndex: Int
+    /// `engine.currentIndex` only when it falls inside `range`, else nil.
+    let localCurrentIndex: Int?
     let matchSet: Set<Int>
-    let currentMatchRange: Range<Int>?
+    let hasActiveSearch: Bool
+    /// `currentMatchRange` only when it overlaps `range`, else nil.
+    let localCurrentMatchRange: Range<Int>?
     let font: ReaderFont
     let tone: ReaderTextTone
     let highlight: ReaderHighlightColor
     let onTap: (Int) -> Void
+
+    static func == (lhs: WordChunkView, rhs: WordChunkView) -> Bool {
+        guard lhs.range == rhs.range,
+              lhs.localCurrentIndex == rhs.localCurrentIndex,
+              lhs.localCurrentMatchRange == rhs.localCurrentMatchRange,
+              lhs.hasActiveSearch == rhs.hasActiveSearch,
+              lhs.font == rhs.font,
+              lhs.tone == rhs.tone,
+              lhs.highlight == rhs.highlight else {
+            return false
+        }
+        if !lhs.hasActiveSearch { return true }
+        return lhs.matchSet == rhs.matchSet
+    }
 
     var body: some View {
         WordFlowLayout(spacing: 5, lineSpacing: 6) {
             ForEach(range, id: \.self) { i in
                 WordToken(
                     text: words[i],
-                    isCurrent: i == currentIndex,
-                    isPrimaryMatch: currentMatchRange?.contains(i) ?? false,
-                    isMatch: matchSet.contains(i),
+                    isCurrent: i == localCurrentIndex,
+                    isPrimaryMatch: localCurrentMatchRange?.contains(i) ?? false,
+                    isMatch: hasActiveSearch && matchSet.contains(i),
                     font: font,
                     tone: tone,
                     highlight: highlight
@@ -736,18 +809,38 @@ private struct WordToken: View {
 /// intrinsic width. Follows the environment's layout direction: in
 /// right-to-left contexts (set from the *content's* script by PassageView)
 /// each line is mirrored so words flow right-to-left.
+///
+/// Caches subview intrinsic sizes and the last computed arrangement so
+/// `placeSubviews` reuses the layout from `sizeThatFits` without re-measuring
+/// all 200 subviews a second time.
 private struct WordFlowLayout: Layout {
     var spacing: CGFloat = 5
     var lineSpacing: CGFloat = 6
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    struct Cache {
+        var sizes: [CGSize]
+        var lastWidth: CGFloat = -1
+        var lastArrangement: Arrangement?
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(sizes: subviews.map { $0.sizeThatFits(.unspecified) })
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        cache.lastWidth = -1
+        cache.lastArrangement = nil
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.width ?? .infinity
-        let result = arrange(subviews: subviews, in: width)
+        let result = arrangement(for: width, subviews: subviews, cache: &cache)
         return CGSize(width: width.isFinite ? width : result.maxLineWidth, height: result.height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = arrange(subviews: subviews, in: bounds.width)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let result = arrangement(for: bounds.width, subviews: subviews, cache: &cache)
         // Custom layouts don't get automatic RTL mirroring — flip x manually.
         let isRTL = subviews.layoutDirection == .rightToLeft
         for (i, frame) in result.frames.enumerated() {
@@ -762,21 +855,35 @@ private struct WordFlowLayout: Layout {
         }
     }
 
-    private struct Arrangement {
+    struct Arrangement {
         var frames: [CGRect]
         var height: CGFloat
         var maxLineWidth: CGFloat
     }
 
-    private func arrange(subviews: Subviews, in width: CGFloat) -> Arrangement {
+    private func arrangement(for width: CGFloat, subviews: Subviews, cache: inout Cache) -> Arrangement {
+        if cache.sizes.count != subviews.count {
+            cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            cache.lastWidth = -1
+            cache.lastArrangement = nil
+        }
+        if let existing = cache.lastArrangement, cache.lastWidth == width {
+            return existing
+        }
+        let computed = arrange(sizes: cache.sizes, in: width)
+        cache.lastWidth = width
+        cache.lastArrangement = computed
+        return computed
+    }
+
+    private func arrange(sizes: [CGSize], in width: CGFloat) -> Arrangement {
         var frames: [CGRect] = []
-        frames.reserveCapacity(subviews.count)
+        frames.reserveCapacity(sizes.count)
         var x: CGFloat = 0
         var y: CGFloat = 0
         var lineHeight: CGFloat = 0
         var maxLineWidth: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+        for size in sizes {
             if x + size.width > width && x > 0 {
                 maxLineWidth = max(maxLineWidth, x - spacing)
                 x = 0

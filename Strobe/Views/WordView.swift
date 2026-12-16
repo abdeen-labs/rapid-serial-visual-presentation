@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -73,6 +74,7 @@ struct WordView: View, Equatable {
     /// `attributedWord`) on the playback hot path.
     private struct WordParts {
         let redIndex: Int
+        let anchorRange: Range<String.Index>?
         let isArabic: Bool
         let before: String
         let anchor: String
@@ -80,21 +82,26 @@ struct WordView: View, Equatable {
     }
 
     private func makeParts() -> WordParts {
-        let redIndex = Self.redIndex(of: word)
-        let before = String(word.prefix(redIndex))
+        let (redIndex, anchorStart) = Self.redIndexAndStart(of: word)
+        let anchorRange: Range<String.Index>?
+        let before: String
         let anchor: String
         let after: String
-        if redIndex < word.count {
-            anchor = String(word[word.index(word.startIndex, offsetBy: redIndex)])
-            after = redIndex + 1 < word.count
-                ? String(word.suffix(word.count - redIndex - 1))
-                : ""
+        if let start = anchorStart {
+            let end = word.index(after: start)
+            anchorRange = start..<end
+            before = start > word.startIndex ? String(word[..<start]) : ""
+            anchor = String(word[start..<end])
+            after = end < word.endIndex ? String(word[end...]) : ""
         } else {
+            anchorRange = nil
+            before = word
             anchor = ""
             after = ""
         }
         return WordParts(
             redIndex: redIndex,
+            anchorRange: anchorRange,
             isArabic: Self.isArabic(word),
             before: before,
             anchor: anchor,
@@ -108,25 +115,109 @@ struct WordView: View, Equatable {
     /// number or unit is anchored like a word of the same length.
     /// For short CJK words (≤3 characters), centers the anchor instead.
     nonisolated static func redIndex(of word: String) -> Int {
-        // Collect indices of letters and digits only (skip punctuation like apostrophes)
-        let letterIndices = word.enumerated().compactMap { offset, char in
-            char.isLetter || isDigit(char) ? offset : nil
+        redIndexAndStart(of: word).offset
+    }
+
+    /// Single-pass ORP anchor finder with zero heap allocations: remembers only
+    /// the first 5 letter/digit positions (since `orpLetterPosition` caps at 4).
+    nonisolated private static func redIndexAndStart(of word: String) -> (offset: Int, start: String.Index?) {
+        // Fast pure-ASCII path avoids grapheme-cluster breaking when all bytes < 0x80.
+        var isAllASCII = true
+        for b in word.utf8 where b >= 0x80 {
+            isAllASCII = false
+            break
         }
 
-        guard !letterIndices.isEmpty else {
-            // Pure punctuation fallback
-            return word.count / 2
+        if isAllASCII {
+            let utf8 = word.utf8
+            var l0Offset = 0, l1Offset = 0, l2Offset = 0, l3Offset = 0, l4Offset = 0
+            var l0Idx = utf8.startIndex, l1Idx = utf8.startIndex, l2Idx = utf8.startIndex
+            var l3Idx = utf8.startIndex, l4Idx = utf8.startIndex
+            var letterCount = 0
+            var offset = 0
+            var idx = utf8.startIndex
+            let end = utf8.endIndex
+
+            while idx < end {
+                let b = utf8[idx]
+                if (b >= 0x61 && b <= 0x7A) || (b >= 0x41 && b <= 0x5A) || (b >= 0x30 && b <= 0x39) {
+                    switch letterCount {
+                    case 0: l0Offset = offset; l0Idx = idx
+                    case 1: l1Offset = offset; l1Idx = idx
+                    case 2: l2Offset = offset; l2Idx = idx
+                    case 3: l3Offset = offset; l3Idx = idx
+                    case 4: l4Offset = offset; l4Idx = idx
+                    default: break
+                    }
+                    letterCount += 1
+                }
+                offset += 1
+                utf8.formIndex(after: &idx)
+            }
+
+            guard letterCount > 0 else {
+                let mid = offset / 2
+                let midIdx = mid < offset ? utf8.index(utf8.startIndex, offsetBy: mid) : nil
+                return (mid, midIdx)
+            }
+
+            switch Self.orpLetterPosition(letterCount: letterCount) {
+            case 0: return (l0Offset, l0Idx)
+            case 1: return (l1Offset, l1Idx)
+            case 2: return (l2Offset, l2Idx)
+            case 3: return (l3Offset, l3Idx)
+            default: return (l4Offset, l4Idx)
+            }
         }
 
-        let letterCount = letterIndices.count
+        // General Unicode path: zero-allocation single pass over Characters.
+        var l0Offset = 0, l1Offset = 0, l2Offset = 0, l3Offset = 0, l4Offset = 0
+        var l0Idx = word.startIndex, l1Idx = word.startIndex, l2Idx = word.startIndex
+        var l3Idx = word.startIndex, l4Idx = word.startIndex
+        var letterCount = 0
+        var offset = 0
+        var idx = word.startIndex
+        let end = word.endIndex
+
+        while idx < end {
+            let char = word[idx]
+            if char.isLetter || isDigit(char) {
+                switch letterCount {
+                case 0: l0Offset = offset; l0Idx = idx
+                case 1: l1Offset = offset; l1Idx = idx
+                case 2: l2Offset = offset; l2Idx = idx
+                case 3: l3Offset = offset; l3Idx = idx
+                case 4: l4Offset = offset; l4Idx = idx
+                default: break
+                }
+                letterCount += 1
+            }
+            offset += 1
+            word.formIndex(after: &idx)
+        }
+
+        guard letterCount > 0 else {
+            let mid = offset / 2
+            let midIdx = mid < offset ? word.index(word.startIndex, offsetBy: mid) : nil
+            return (mid, midIdx)
+        }
 
         // Short CJK words look better with the anchor centered rather than
         // at the 1/3 position used for longer Latin words.
+        let pos: Int
         if letterCount <= 3, word.unicodeScalars.contains(where: { CJKUtilities.isHanIdeograph($0) }) {
-            return letterIndices[letterCount / 2]
+            pos = letterCount / 2
+        } else {
+            pos = Self.orpLetterPosition(letterCount: letterCount)
         }
 
-        return letterIndices[Self.orpLetterPosition(letterCount: letterCount)]
+        switch pos {
+        case 0: return (l0Offset, l0Idx)
+        case 1: return (l1Offset, l1Idx)
+        case 2: return (l2Offset, l2Idx)
+        case 3: return (l3Offset, l3Idx)
+        default: return (l4Offset, l4Idx)
+        }
     }
 
     /// Returns `true` for a decimal digit in any script. Superscripts and
@@ -181,12 +272,10 @@ struct WordView: View, Equatable {
         attributed.font = font.regularFont(size: fontSize, relativeTo: nil)
         attributed.foregroundColor = textTone.textColor
 
-        guard parts.redIndex < word.count else { return attributed }
+        guard let range = parts.anchorRange else { return attributed }
 
-        let start = word.index(word.startIndex, offsetBy: parts.redIndex)
-        let end = word.index(after: start)
-        if let attrStart = AttributedString.Index(start, within: attributed),
-           let attrEnd = AttributedString.Index(end, within: attributed) {
+        if let attrStart = AttributedString.Index(range.lowerBound, within: attributed),
+           let attrEnd = AttributedString.Index(range.upperBound, within: attributed) {
             attributed[attrStart..<attrEnd].foregroundColor = anchorColor
             // Bold breaks Arabic cursive shaping — only apply for non-Arabic.
             if !parts.isArabic {
@@ -306,9 +395,15 @@ struct WordView: View, Equatable {
 
         // Measure once at the base size; glyph widths scale linearly with
         // font size. The anchor is measured bold to match its rendering.
-        let beforeWidth = textWidth(parts.before, font: font, fontSize: fontSize)
-        let afterWidth = textWidth(parts.after, font: font, fontSize: fontSize)
-        let anchorWidth = textWidth(parts.anchor, font: font, fontSize: fontSize, bold: !parts.isArabic)
+        let (beforeWidth, anchorWidth, afterWidth) = Self.measuredWidths(
+            for: word,
+            before: parts.before,
+            anchor: parts.anchor,
+            after: parts.after,
+            isArabic: parts.isArabic,
+            font: font,
+            fontSize: fontSize
+        )
 
         let neededHalfWidth = max(beforeWidth, afterWidth) + anchorWidth / 2
         let availableHalfWidth = textAreaWidth / 2
@@ -357,12 +452,86 @@ struct WordView: View, Equatable {
         return min(max(idealOffset, -slack), slack)
     }
 
-    /// Measures the rendered width of a text string in the reader font.
-    private func textWidth(_ text: String, font: ReaderFont, fontSize: CGFloat, bold: Bool = false) -> CGFloat {
-        guard !text.isEmpty else { return 0 }
+    /// Thread-safe cache of measured (before, anchor, after) widths keyed by
+    /// (word, font, fontSize), so repeated words (~70%+ of prose) resolve in
+    /// O(1) without invoking AppKit/UIKit text measurement on every word tick.
+    private nonisolated struct WidthCacheKey: Hashable, Sendable {
+        let word: String
+        let font: ReaderFont
+        let sizeTenths: Int
+    }
 
-        let platformFont = font.platformFont(size: fontSize, bold: bold)
-        let attributes: [NSAttributedString.Key: Any] = [.font: platformFont]
-        return ceil((text as NSString).size(withAttributes: attributes).width)
+    private nonisolated struct MeasuredWidths: Sendable {
+        let before: CGFloat
+        let anchor: CGFloat
+        let after: CGFloat
+    }
+
+    private nonisolated static let widthCache = OSAllocatedUnfairLock<[WidthCacheKey: MeasuredWidths]>(initialState: [:])
+    private nonisolated static let maxWidthCacheEntries = 4_096
+
+    /// Measures (or returns cached) widths of a word's before, anchor, and
+    /// after segments at the reader's base font and size.
+    nonisolated static func measuredWidths(
+        for word: String,
+        before: String,
+        anchor: String,
+        after: String,
+        isArabic: Bool,
+        font: ReaderFont,
+        fontSize: CGFloat
+    ) -> (before: CGFloat, anchor: CGFloat, after: CGFloat) {
+        let key = WidthCacheKey(word: word, font: font, sizeTenths: Int((fontSize * 10).rounded()))
+        if let cached = widthCache.withLock({ $0[key] }) {
+            return (cached.before, cached.anchor, cached.after)
+        }
+
+        let regularAttrs: [NSAttributedString.Key: Any] = [.font: font.platformFont(size: fontSize, bold: false)]
+        let beforeWidth = before.isEmpty ? 0 : ceil((before as NSString).size(withAttributes: regularAttrs).width)
+        let afterWidth = after.isEmpty ? 0 : ceil((after as NSString).size(withAttributes: regularAttrs).width)
+        let anchorAttrs: [NSAttributedString.Key: Any] = isArabic
+            ? regularAttrs
+            : [.font: font.platformFont(size: fontSize, bold: true)]
+        let anchorWidth = anchor.isEmpty ? 0 : ceil((anchor as NSString).size(withAttributes: anchorAttrs).width)
+
+        widthCache.withLock { cache in
+            if cache.count >= maxWidthCacheEntries {
+                cache.removeAll(keepingCapacity: true)
+            }
+            cache[key] = MeasuredWidths(before: beforeWidth, anchor: anchorWidth, after: afterWidth)
+        }
+        return (beforeWidth, anchorWidth, afterWidth)
+    }
+
+    /// Convenience used by benchmarks to measure a word end-to-end through the
+    /// exact `WordView` parts + cached measurement path.
+    nonisolated static func measureWordForLayout(_ word: String, font: ReaderFont, fontSize: CGFloat) -> (before: CGFloat, anchor: CGFloat, after: CGFloat) {
+        let key = WidthCacheKey(word: word, font: font, sizeTenths: Int((fontSize * 10).rounded()))
+        if let cached = widthCache.withLock({ $0[key] }) {
+            return (cached.before, cached.anchor, cached.after)
+        }
+        let (_, anchorStart) = Self.redIndexAndStart(of: word)
+        let before: String
+        let anchor: String
+        let after: String
+        if let start = anchorStart {
+            let end = word.index(after: start)
+            before = start > word.startIndex ? String(word[..<start]) : ""
+            anchor = String(word[start..<end])
+            after = end < word.endIndex ? String(word[end...]) : ""
+        } else {
+            before = word
+            anchor = ""
+            after = ""
+        }
+        return measuredWidths(
+            for: word,
+            before: before,
+            anchor: anchor,
+            after: after,
+            isArabic: Self.isArabic(word),
+            font: font,
+            fontSize: fontSize
+        )
     }
 }

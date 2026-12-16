@@ -30,13 +30,6 @@ struct EPUBContent {
         static let epub = Options(skippedTags: EPUBContent.skippedTags, blockTags: EPUBContent.blockTags)
     }
 
-    nonisolated private static let tagPattern = try! NSRegularExpression(
-        pattern: #"<!--[\s\S]*?-->|<(?:"[^"]*"|'[^']*'|[^'">])*>"#
-    )
-    nonisolated private static let attributePattern = try! NSRegularExpression(
-        pattern: #"([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#
-    )
-    nonisolated private static let tokenPattern = try! NSRegularExpression(pattern: #"\S+"#)
     nonisolated private static let blockTags: Set<String> = [
         "p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6",
         "li", "blockquote", "section", "article"
@@ -53,41 +46,89 @@ struct EPUBContent {
     nonisolated static func parse(
         _ data: Data, options: Options = .epub, removingGutenbergBoilerplate: Bool = false
     ) -> EPUBContent {
-        let html = TextDecoding.decodeMarkup(data) as NSString
+        let html = TextDecoding.decodeMarkup(data)
+        let utf8 = html.utf8
+        let htmlEnd = utf8.endIndex
+
         var result = EPUBContent()
-        var length = 0
-        var cursor = 0
+        result.text.reserveCapacity(utf8.count / 2 + 16)
+        var length = 0 // UTF-16 offset in result.text
+        var cursor = utf8.startIndex
+        var searchPos = utf8.startIndex
         var skipped: [String] = []
-        var heading: (tag: String, offset: Int)?
+        var heading: (tag: String, offset: Int, textStart: String.Index)?
         var boilerplate: (tag: String, depth: Int, start: Int, anchors: [String], firstHeading: Int)?
         var boilerplateRegions: [(range: NSRange, anchors: [String], headings: Range<Int>)] = []
         var inCell = false
 
-        func append(_ text: String) {
-            result.text.append(text)
-            length += text.utf16.count
+        @inline(__always)
+        func append(_ piece: String) {
+            result.text.append(piece)
+            length += piece.utf16.count
         }
-        func appendText(until end: Int) {
-            if skipped.isEmpty, end > cursor {
-                append(EPUBTextExtractor.resolveHTMLEntities(
-                    html.substring(with: NSRange(location: cursor, length: end - cursor))
-                ))
+
+        @inline(__always)
+        func appendSlice(_ slice: Substring) {
+            result.text.append(contentsOf: slice)
+            length += slice.utf16.count
+        }
+
+        @inline(__always)
+        func appendText(until end: String.Index) {
+            guard skipped.isEmpty, end > cursor else { return }
+            let slice = html[cursor..<end]
+            if slice.utf8.contains(UInt8(ascii: "&")) {
+                append(EPUBTextExtractor.resolveHTMLEntities(slice))
+            } else {
+                appendSlice(slice)
             }
         }
 
-        tagPattern.enumerateMatches(in: html as String, range: NSRange(location: 0, length: html.length)) { match, _, _ in
-            guard let match else { return }
-            appendText(until: match.range.location)
-            cursor = NSMaxRange(match.range)
-            let raw = html.substring(with: match.range)
-            guard !raw.hasPrefix("<!"), !raw.hasPrefix("<?") else { return }
-            let body = String(raw.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-            let closing = body.hasPrefix("/")
-            let name = body.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                .split(whereSeparator: { $0.isWhitespace || $0 == "/" }).first.map(String.init)?.lowercased() ?? ""
+        while searchPos < htmlEnd {
+            // Find next '<' (0x3C)
+            guard let lt = utf8[searchPos..<htmlEnd].firstIndex(of: 0x3C) else { break }
+            let afterLT = utf8.index(after: lt)
+            guard afterLT < htmlEnd else { break }
+
+            // Check for HTML comment: <!-- ... -->
+            if utf8[afterLT] == 0x21 { // '!'
+                let p1 = utf8.index(after: afterLT)
+                if p1 < htmlEnd && utf8[p1] == 0x2D { // '-'
+                    let p2 = utf8.index(after: p1)
+                    if p2 < htmlEnd && utf8[p2] == 0x2D { // '-'
+                        if let commentEnd = findCommentEnd(in: utf8, from: utf8.index(after: p2)) {
+                            appendText(until: lt)
+                            cursor = commentEnd
+                            searchPos = commentEnd
+                            continue
+                        }
+                    }
+                }
+            }
+
+            // Scan tag matching `<(?:"[^"]*"|'[^']*'|[^'">])*>`
+            guard let gt = findTagEnd(in: utf8, from: afterLT) else {
+                searchPos = afterLT
+                continue
+            }
+
+            appendText(until: lt)
+            let afterGT = utf8.index(after: gt)
+            cursor = afterGT
+            searchPos = afterGT
+
+            // Skip declarations (`<!...>`) and processing instructions (`<?...>`)
+            let firstByte = utf8[afterLT]
+            if firstByte == 0x21 || firstByte == 0x3F { continue }
+
+            // Trim whitespace on the tag interior
+            let body = trimWhitespace(html[afterLT..<gt])
+            let bodyUTF8 = body.utf8
+            let closing = bodyUTF8.first == 0x2F // '/'
+            let selfClosing = bodyUTF8.last == 0x2F // '/'
+            let name = extractTagName(from: body)
 
             if removingGutenbergBoilerplate {
-                let selfClosing = body.hasSuffix("/")
                 if var region = boilerplate {
                     if name == region.tag, !selfClosing { region.depth += closing ? -1 : 1 }
                     if region.depth == 0 {
@@ -106,22 +147,23 @@ struct EPUBContent {
 
             if !skipped.isEmpty {
                 if closing, skipped.last == name { skipped.removeLast() }
-                else if !closing, options.skippedTags.contains(name), !body.hasSuffix("/") { skipped.append(name) }
-                return
+                else if !closing, options.skippedTags.contains(name), !selfClosing { skipped.append(name) }
+                continue
             }
             if !closing, options.skippedTags.contains(name) {
-                if !body.hasSuffix("/") { skipped.append(name) }
-                return
+                if !selfClosing { skipped.append(name) }
+                continue
             }
             if closing, let active = heading, active.tag == name {
-                let title = (result.text as NSString).substring(from: active.offset)
+                let title = result.text[active.textStart...]
                     .split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 if !title.isEmpty {
-                    result.headings.append((title, active.offset, Int(active.tag.dropFirst()) ?? 1))
+                    let level = active.tag.utf8.last.map { Int($0 - 0x30) } ?? 1
+                    result.headings.append((title, active.offset, level))
                 }
                 heading = nil
             }
-            if options.readsTables, ["td", "th", "tr", "table"].contains(name) {
+            if options.readsTables, (name == "td" || name == "th" || name == "tr" || name == "table") {
                 if inCell { result.cellEnds.append(length) }
                 inCell = !closing && (name == "td" || name == "th")
                 if name == "table" {
@@ -134,25 +176,30 @@ struct EPUBContent {
             } else if options.spaceTags.contains(name) {
                 append(" ")
             }
-            guard !closing else { return }
+            guard !closing else { continue }
 
-            let attributes = body as NSString
-            attributePattern.enumerateMatches(in: body, range: NSRange(location: 0, length: attributes.length)) { attribute, _, _ in
-                guard let attribute else { return }
-                let key = attributes.substring(with: attribute.range(at: 1)).lowercased()
-                guard key == "id" || key == "xml:id" || (name == "a" && key == "name") else { return }
-                let range = attribute.range(at: attribute.range(at: 2).location == NSNotFound ? 3 : 2)
-                let value = EPUBTextExtractor.resolveHTMLEntities(attributes.substring(with: range))
-                if !value.isEmpty, result.anchors[value] == nil {
-                    result.anchors[value] = length
-                    boilerplate?.anchors.append(value)
+            // Only scan attributes when the tag actually contains '=' (0x3D)
+            if bodyUTF8.contains(0x3D) {
+                let isAnchorTag = name == "a"
+                forEachAttribute(in: body) { key, rawValue in
+                    guard isAnchorAttribute(key, isAnchorTag: isAnchorTag) else { return true }
+                    let value = rawValue.utf8.contains(0x26)
+                        ? EPUBTextExtractor.resolveHTMLEntities(rawValue)
+                        : String(rawValue)
+                    if !value.isEmpty, result.anchors[value] == nil {
+                        result.anchors[value] = length
+                        boilerplate?.anchors.append(value)
+                    }
+                    return true
                 }
             }
-            if ["h1", "h2", "h3", "h4", "h5", "h6"].contains(name) {
-                heading = (name, length)
+
+            if isHeadingTagName(name) {
+                heading = (name, length, result.text.endIndex)
             }
         }
-        appendText(until: html.length)
+
+        appendText(until: htmlEnd)
         for region in boilerplateRegions.reversed()
         where GutenbergBoilerplate.mentionsGutenberg((result.text as NSString).substring(with: region.range)) {
             result.blank(region.range, anchors: region.anchors, headings: region.headings)
@@ -160,21 +207,282 @@ struct EPUBContent {
         return result
     }
 
+    /// Finds the index immediately after `-->` starting at `start`, or nil if unclosed.
+    @inline(__always)
+    nonisolated private static func findCommentEnd(
+        in utf8: String.UTF8View,
+        from start: String.Index
+    ) -> String.Index? {
+        var i = start
+        let end = utf8.endIndex
+        while let dash = utf8[i..<end].firstIndex(of: 0x2D) { // '-'
+            let p1 = utf8.index(after: dash)
+            guard p1 < end else { return nil }
+            if utf8[p1] == 0x2D {
+                let p2 = utf8.index(after: p1)
+                guard p2 < end else { return nil }
+                if utf8[p2] == 0x3E { // '>'
+                    return utf8.index(after: p2)
+                }
+            }
+            i = p1
+        }
+        return nil
+    }
+
+    /// Finds the closing `>` of a tag matching `<(?:"[^"]*"|'[^']*'|[^'">])*>`.
+    /// Returns the index of `>`, or nil if unclosed.
+    @inline(__always)
+    nonisolated private static func findTagEnd(
+        in utf8: String.UTF8View,
+        from start: String.Index
+    ) -> String.Index? {
+        var i = start
+        let end = utf8.endIndex
+        while i < end {
+            let b = utf8[i]
+            if b == 0x3E { return i } // '>'
+            if b == 0x22 || b == 0x27 { // '"' or '\''
+                let quote = b
+                utf8.formIndex(after: &i)
+                guard let close = utf8[i..<end].firstIndex(of: quote) else { return nil }
+                i = utf8.index(after: close)
+                continue
+            }
+            utf8.formIndex(after: &i)
+        }
+        return nil
+    }
+
+    @inline(__always)
+    nonisolated private static func isASCIIWhitespace(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0C
+    }
+
+    @inline(__always)
+    nonisolated private static func trimWhitespace(_ slice: Substring) -> Substring {
+        let utf8 = slice.utf8
+        var start = utf8.startIndex
+        var end = utf8.endIndex
+        while start < end {
+            let b = utf8[start]
+            if b < 0x80 {
+                if isASCIIWhitespace(b) {
+                    utf8.formIndex(after: &start)
+                    continue
+                }
+                break
+            }
+            if slice.unicodeScalars[start].properties.isWhitespace {
+                start = slice.unicodeScalars.index(after: start)
+            } else {
+                break
+            }
+        }
+        while end > start {
+            let prev = utf8.index(before: end)
+            let b = utf8[prev]
+            if b < 0x80 {
+                if isASCIIWhitespace(b) {
+                    end = prev
+                    continue
+                }
+                break
+            }
+            let prevScalar = slice.unicodeScalars.index(before: end)
+            if slice.unicodeScalars[prevScalar].properties.isWhitespace {
+                end = prevScalar
+            } else {
+                break
+            }
+        }
+        return slice[start..<end]
+    }
+
+    /// Extracts the lowercased tag name from a trimmed tag body (matching the
+    /// original `trimming("/")` then splitting at whitespace or `/`).
+    nonisolated private static func extractTagName(from body: Substring) -> String {
+        let utf8 = body.utf8
+        var start = utf8.startIndex
+        let end = utf8.endIndex
+        while start < end && utf8[start] == 0x2F { // '/'
+            utf8.formIndex(after: &start)
+        }
+        var nameEnd = start
+        var isAllASCII = true
+        var needsLower = false
+        while nameEnd < end {
+            let b = utf8[nameEnd]
+            if b < 0x80 {
+                if b == 0x2F || isASCIIWhitespace(b) { break }
+                if b >= 0x41 && b <= 0x5A { needsLower = true }
+                utf8.formIndex(after: &nameEnd)
+            } else {
+                isAllASCII = false
+                if body.unicodeScalars[nameEnd].properties.isWhitespace { break }
+                nameEnd = body.unicodeScalars.index(after: nameEnd)
+            }
+        }
+        guard start < nameEnd else { return "" }
+        if !isAllASCII {
+            return body[start..<nameEnd].lowercased()
+        }
+        if !needsLower {
+            return String(body[start..<nameEnd])
+        }
+        let len = utf8.distance(from: start, to: nameEnd)
+        return String(unsafeUninitializedCapacity: len) { buf in
+            var dst = 0
+            var idx = start
+            while idx < nameEnd {
+                let b = utf8[idx]
+                buf[dst] = (b >= 0x41 && b <= 0x5A) ? (b | 0x20) : b
+                dst += 1
+                utf8.formIndex(after: &idx)
+            }
+            return dst
+        }
+    }
+
+    @inline(__always)
+    nonisolated private static func isHeadingTagName(_ name: String) -> Bool {
+        let utf8 = name.utf8
+        guard utf8.count == 2 else { return false }
+        var it = utf8.makeIterator()
+        guard it.next() == 0x68, let d = it.next() else { return false } // 'h'
+        return d >= 0x31 && d <= 0x36 // '1'...'6'
+    }
+
+    @inline(__always)
+    nonisolated private static func isAttributeKeyByte(_ b: UInt8) -> Bool {
+        (b >= 0x61 && b <= 0x7A) // a-z
+            || (b >= 0x41 && b <= 0x5A) // A-Z
+            || (b >= 0x30 && b <= 0x39) // 0-9
+            || b == 0x5F || b == 0x3A || b == 0x2D // _ : -
+    }
+
+    /// Scans `([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')` attributes directly on UTF-8.
+    /// Return `false` from `body` to stop early.
+    nonisolated private static func forEachAttribute(
+        in tagBody: Substring,
+        _ handler: (_ key: Substring, _ value: Substring) -> Bool
+    ) {
+        let utf8 = tagBody.utf8
+        var i = utf8.startIndex
+        let end = utf8.endIndex
+
+        while i < end {
+            // Find next '='
+            guard let eq = utf8[i..<end].firstIndex(of: 0x3D) else { break }
+
+            // Walk backwards from '=' over optional whitespace to find key end
+            var keyEnd = eq
+            while keyEnd > i {
+                let prev = utf8.index(before: keyEnd)
+                if isASCIIWhitespace(utf8[prev]) {
+                    keyEnd = prev
+                } else {
+                    break
+                }
+            }
+            var keyStart = keyEnd
+            while keyStart > i {
+                let prev = utf8.index(before: keyStart)
+                if isAttributeKeyByte(utf8[prev]) {
+                    keyStart = prev
+                } else {
+                    break
+                }
+            }
+
+            // Walk forwards from '=' over optional whitespace to find opening quote
+            var valPos = utf8.index(after: eq)
+            while valPos < end && isASCIIWhitespace(utf8[valPos]) {
+                utf8.formIndex(after: &valPos)
+            }
+            guard valPos < end else { break }
+            let quote = utf8[valPos]
+            guard quote == 0x22 || quote == 0x27 else {
+                i = valPos
+                continue
+            }
+            let valStart = utf8.index(after: valPos)
+            guard let valEnd = utf8[valStart..<end].firstIndex(of: quote) else { break }
+            i = utf8.index(after: valEnd)
+
+            if keyStart < keyEnd {
+                if !handler(tagBody[keyStart..<keyEnd], tagBody[valStart..<valEnd]) {
+                    return
+                }
+            }
+        }
+    }
+
+    @inline(__always)
+    nonisolated private static func equalsASCIICaseInsensitive(_ s: Substring, _ target: [UInt8]) -> Bool {
+        let utf8 = s.utf8
+        guard utf8.count == target.count else { return false }
+        var idx = utf8.startIndex
+        for t in target {
+            let b = utf8[idx]
+            let lower = (b >= 0x41 && b <= 0x5A) ? (b | 0x20) : b
+            if lower != t { return false }
+            utf8.formIndex(after: &idx)
+        }
+        return true
+    }
+
+    @inline(__always)
+    nonisolated private static func isAnchorAttribute(_ key: Substring, isAnchorTag: Bool) -> Bool {
+        switch key.utf8.count {
+        case 2:
+            return equalsASCIICaseInsensitive(key, [0x69, 0x64]) // "id"
+        case 4:
+            return isAnchorTag && equalsASCIICaseInsensitive(key, [0x6E, 0x61, 0x6D, 0x65]) // "name"
+        case 6:
+            return equalsASCIICaseInsensitive(key, [0x78, 0x6D, 0x6C, 0x3A, 0x69, 0x64]) // "xml:id"
+        default:
+            return false
+        }
+    }
+
     /// Whether a start tag's id or class marks Project Gutenberg's header
     /// or footer.
-    nonisolated private static func isGutenbergBoilerplate(_ body: String) -> Bool {
-        guard body.range(of: "pg", options: .caseInsensitive) != nil else { return false }
-        let attributes = body as NSString
-        var found = false
-        attributePattern.enumerateMatches(in: body, range: NSRange(location: 0, length: attributes.length)) { attribute, _, stop in
-            guard let attribute else { return }
-            let key = attributes.substring(with: attribute.range(at: 1)).lowercased()
-            let value = attributes.substring(with: attribute.range(at: attribute.range(at: 2).location == NSNotFound ? 3 : 2))
-            if (key == "id" && GutenbergBoilerplate.isBoilerplate(id: value))
-                || (key == "class" && GutenbergBoilerplate.isBoilerplate(classList: value)) {
-                found = true
-                stop.pointee = true
+    nonisolated private static func isGutenbergBoilerplate(_ body: Substring) -> Bool {
+        // Fast UTF-8 case-insensitive check for "pg" before scanning attributes.
+        let utf8 = body.utf8
+        guard utf8.count >= 2 else { return false }
+        var hasPG = false
+        var idx = utf8.startIndex
+        let lastStart = utf8.index(before: utf8.endIndex)
+        while idx < lastStart {
+            let b = utf8[idx]
+            if b == 0x70 || b == 0x50 { // 'p' or 'P'
+                let next = utf8.index(after: idx)
+                let nb = utf8[next]
+                if nb == 0x67 || nb == 0x47 { // 'g' or 'G'
+                    hasPG = true
+                    break
+                }
             }
+            utf8.formIndex(after: &idx)
+        }
+        guard hasPG else { return false }
+
+        var found = false
+        forEachAttribute(in: body) { key, value in
+            if equalsASCIICaseInsensitive(key, [0x69, 0x64]) { // "id"
+                if GutenbergBoilerplate.isBoilerplate(id: String(value)) {
+                    found = true
+                    return false
+                }
+            } else if equalsASCIICaseInsensitive(key, [0x63, 0x6C, 0x61, 0x73, 0x73]) { // "class"
+                if GutenbergBoilerplate.isBoilerplate(classList: String(value)) {
+                    found = true
+                    return false
+                }
+            }
+            return true
         }
         return found
     }
@@ -233,29 +541,89 @@ struct EPUBContent {
         var marker = 0
         var blockBreak = 0
         var positions: [Int: Int] = [:]
-        let text = cleanedText as NSString
-        Self.tokenPattern.enumerateMatches(in: cleanedText, range: NSRange(location: 0, length: text.length)) { match, _, _ in
-            guard let match else { return }
+        positions.reserveCapacity(offsets.count)
+
+        let utf8 = cleanedText.utf8
+        let scalars = cleanedText.unicodeScalars
+        let end = utf8.endIndex
+        var i = utf8.startIndex
+        var utf16Offset = 0
+
+        while i < end {
+            // Skip whitespace, advancing utf16Offset.
+            let b = utf8[i]
+            if b < 0x80 {
+                if b == 0x20 || (b >= 0x09 && b <= 0x0D) {
+                    utf16Offset += 1
+                    utf8.formIndex(after: &i)
+                    continue
+                }
+            } else {
+                let scalar = scalars[i]
+                if scalar.properties.isWhitespace {
+                    utf16Offset += scalar.utf16.count
+                    i = scalars.index(after: i)
+                    continue
+                }
+            }
+
+            // Found start of a non-whitespace token (\S+).
+            let tokenStart = i
+            let tokenStartUTF16 = utf16Offset
+            var hasASCIIWordChar = false
+            var hasNonASCII = false
+
+            while i < end {
+                let c = utf8[i]
+                if c < 0x80 {
+                    if c == 0x20 || (c >= 0x09 && c <= 0x0D) { break }
+                    if !hasASCIIWordChar
+                        && ((c >= 0x61 && c <= 0x7A) || (c >= 0x41 && c <= 0x5A) || (c >= 0x30 && c <= 0x39)) {
+                        hasASCIIWordChar = true
+                    }
+                    utf16Offset += 1
+                    utf8.formIndex(after: &i)
+                } else {
+                    let scalar = scalars[i]
+                    if scalar.properties.isWhitespace { break }
+                    hasNonASCII = true
+                    utf16Offset += scalar.utf16.count
+                    i = scalars.index(after: i)
+                }
+            }
+
+            let tokenEndUTF16 = utf16Offset
+            let tokenSlice = cleanedText[tokenStart..<i]
+
             let before = words.count
             let pending = carry
-            let token = text.substring(with: match.range)
             var startsBlock = false
-            while blockBreak < blockBreaks.count, blockBreaks[blockBreak] < match.range.location {
+            while blockBreak < blockBreaks.count, blockBreaks[blockBreak] < tokenStartUTF16 {
                 startsBlock = true
                 blockBreak += 1
             }
             if startsBlock, pending == nil, !words.isEmpty {
                 blockEnds.mark(words.count - 1, as: .block)
             }
-            Tokenizer.appendTokenizedText(token, into: &words, carry: &carry, startsBlock: startsBlock)
+            Tokenizer.appendTokenizedText(tokenSlice, into: &words, carry: &carry, startsBlock: startsBlock)
             // A fragment that waited across the break without merging came
             // out as a word of its own, the last of the block before.
             if startsBlock, let pending, words.count > before, words[before] == pending {
                 blockEnds.mark(before, as: .block)
             }
-            guard token.unicodeScalars.contains(where: {
-                $0.properties.isAlphabetic || $0.properties.numericType != nil
-            }) else { return }
+
+            let isReadable: Bool
+            if hasASCIIWordChar {
+                isReadable = true
+            } else if hasNonASCII {
+                isReadable = tokenSlice.unicodeScalars.contains(where: {
+                    $0.properties.isAlphabetic || $0.properties.numericType != nil
+                })
+            } else {
+                isReadable = false
+            }
+            guard isReadable else { continue }
+
             // A token that neither added a word nor became the carry was
             // joined onto the previous word as the second half of a number
             // unit (`2000` + `BCE`); its markers belong to that word.
@@ -264,7 +632,7 @@ struct EPUBContent {
             let start = joinedPrevious
                 ? before - 1
                 : before + (pending != nil && words.count > before && words[before] == pending ? 1 : 0)
-            while marker < offsets.count, offsets[marker] < NSMaxRange(match.range) {
+            while marker < offsets.count, offsets[marker] < tokenEndUTF16 {
                 positions[offsets[marker]] = start
                 marker += 1
             }

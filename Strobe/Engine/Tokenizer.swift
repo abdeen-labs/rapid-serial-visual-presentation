@@ -19,8 +19,9 @@ enum Tokenizer {
     /// - Returns: An array of display-ready word tokens.
     nonisolated static func tokenize(_ text: String) -> [String] {
         var result: [String] = []
+        result.reserveCapacity(text.utf8.count / 6 + 1)
         var carry: String?
-        appendTokenizedText(text, into: &result, carry: &carry)
+        appendTokenizedText(text[...], into: &result, carry: &carry)
         if let carry, !carry.isEmpty {
             result.append(carry)
         }
@@ -51,20 +52,88 @@ enum Tokenizer {
         carry: inout String?,
         startsBlock: Bool = false
     ) {
+        appendTokenizedText(text[...], into: &output, carry: &carry, startsBlock: startsBlock)
+    }
+
+    /// Substring overload avoiding copies when tokenizing slices (e.g. paragraphs
+    /// or EPUB tokens).
+    nonisolated static func appendTokenizedText(
+        _ text: Substring,
+        into output: inout [String],
+        carry: inout String?,
+        startsBlock: Bool = false
+    ) {
         // Words before this index belong to an earlier block.
         let firstOpener = startsBlock ? output.count : 0
-        var tokenBuffer = String()
-        tokenBuffer.reserveCapacity(32)
-        var cjkBuffer = String()
-        cjkBuffer.reserveCapacity(64)
+        let utf8 = text.utf8
+        let end = utf8.endIndex
+        var i = utf8.startIndex
 
-        for scalar in text.unicodeScalars {
-            if CJKUtilities.isCJK(scalar) {
-                // Flush any pending Latin token before switching to CJK
+        // Reusable scratch buffers allocated only if needed (soft/non-breaking
+        // hyphens or CJK runs).
+        var tokenBuffer = String()
+        var cjkBuffer = String()
+        var sliceStart: String.Index? = nil
+        var usingBuffer = false
+
+        @inline(__always)
+        func flushToken(upTo boundary: String.Index) {
+            if usingBuffer {
                 if !tokenBuffer.isEmpty {
                     appendSplittingAtDashes(tokenBuffer, firstOpener: firstOpener, into: &output, carry: &carry)
                     tokenBuffer.removeAll(keepingCapacity: true)
                 }
+                usingBuffer = false
+                sliceStart = nil
+            } else if let start = sliceStart {
+                if start < boundary {
+                    appendSplittingAtDashes(String(text[start..<boundary]), firstOpener: firstOpener, into: &output, carry: &carry)
+                }
+                sliceStart = nil
+            }
+        }
+
+        @inline(__always)
+        func switchToBuffer(upTo boundary: String.Index) {
+            if !usingBuffer {
+                if tokenBuffer.isEmpty { tokenBuffer.reserveCapacity(32) }
+                if let start = sliceStart, start < boundary {
+                    tokenBuffer.append(contentsOf: text[start..<boundary])
+                }
+                sliceStart = nil
+                usingBuffer = true
+            }
+        }
+
+        while i < end {
+            let b = utf8[i]
+
+            if b < 0x80 {
+                // Non-CJK byte: flush any pending CJK buffer.
+                if !cjkBuffer.isEmpty {
+                    flushCJKBuffer(&cjkBuffer, into: &output)
+                }
+                if b == 0x20 || (b >= 0x09 && b <= 0x0D) {
+                    flushToken(upTo: i)
+                    utf8.formIndex(after: &i)
+                    continue
+                }
+                if usingBuffer {
+                    tokenBuffer.unicodeScalars.append(Unicode.Scalar(b))
+                } else if sliceStart == nil {
+                    sliceStart = i
+                }
+                utf8.formIndex(after: &i)
+                continue
+            }
+
+            // Multi-byte UTF-8 scalar.
+            let scalarIndex = i
+            let scalar = text.unicodeScalars[scalarIndex]
+            let nextIndex = text.unicodeScalars.index(after: scalarIndex)
+
+            if CJKUtilities.isCJK(scalar) {
+                flushToken(upTo: scalarIndex)
                 // A hyphenated Latin fragment can't merge with CJK — emit it
                 // now, or it would be appended *after* the CJK words that
                 // follow it, reordering the text.
@@ -72,39 +141,50 @@ enum Tokenizer {
                     output.append(pending)
                     carry = nil
                 }
+                if cjkBuffer.isEmpty { cjkBuffer.reserveCapacity(64) }
                 cjkBuffer.unicodeScalars.append(scalar)
+                i = nextIndex
                 continue
             }
 
-            // Non-CJK character: flush any pending CJK buffer
             if !cjkBuffer.isEmpty {
                 flushCJKBuffer(&cjkBuffer, into: &output)
             }
 
             if scalar.properties.isWhitespace {
-                appendSplittingAtDashes(tokenBuffer, firstOpener: firstOpener, into: &output, carry: &carry)
-                tokenBuffer.removeAll(keepingCapacity: true)
+                flushToken(upTo: scalarIndex)
+                i = nextIndex
                 continue
             }
 
             // Strip soft hyphens (invisible break hints).
             if scalar.value == 0x00AD {
+                switchToBuffer(upTo: scalarIndex)
+                i = nextIndex
                 continue
             }
 
             // Normalize non-breaking hyphens to standard ASCII hyphen.
             if scalar.value == 0x2011 {
+                switchToBuffer(upTo: scalarIndex)
                 tokenBuffer.append("-")
-            } else {
-                tokenBuffer.unicodeScalars.append(scalar)
+                i = nextIndex
+                continue
             }
+
+            if usingBuffer {
+                tokenBuffer.unicodeScalars.append(scalar)
+            } else if sliceStart == nil {
+                sliceStart = scalarIndex
+            }
+            i = nextIndex
         }
 
         // Flush remaining buffers
         if !cjkBuffer.isEmpty {
             flushCJKBuffer(&cjkBuffer, into: &output)
         }
-        appendSplittingAtDashes(tokenBuffer, firstOpener: firstOpener, into: &output, carry: &carry)
+        flushToken(upTo: end)
     }
 
     // MARK: - Private
@@ -118,14 +198,31 @@ enum Tokenizer {
 
     /// Returns `true` for a letter or digit — a scalar that makes a token
     /// readable rather than punctuation.
+    @inline(__always)
     nonisolated private static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.properties.isAlphabetic || scalar.properties.numericType != nil
+        let v = scalar.value
+        if v < 0x80 {
+            return (v >= 0x61 && v <= 0x7A) || (v >= 0x41 && v <= 0x5A) || (v >= 0x30 && v <= 0x39)
+        }
+        return scalar.properties.isAlphabetic || scalar.properties.numericType != nil
     }
 
     /// Returns `true` when a token contains at least one letter or digit,
     /// meaning it is a real word rather than isolated punctuation like `'` or `.`.
+    @inline(__always)
     nonisolated private static func isReadableWord(_ token: String) -> Bool {
-        token.unicodeScalars.contains(where: isWordScalar)
+        var hasNonASCII = false
+        for b in token.utf8 {
+            if b < 0x80 {
+                if (b >= 0x61 && b <= 0x7A) || (b >= 0x41 && b <= 0x5A) || (b >= 0x30 && b <= 0x39) {
+                    return true
+                }
+            } else {
+                hasNonASCII = true
+            }
+        }
+        guard hasNonASCII else { return false }
+        return token.unicodeScalars.contains(where: isWordScalar)
     }
 
     /// Returns `true` for the em dash (U+2014) and horizontal bar (U+2015),
@@ -154,9 +251,11 @@ enum Tokenizer {
     /// Returns `true` when a token ends with a single hyphen that may be a
     /// line-break hyphenation. A hyphen that ends a longer dash run
     /// (`word--`) is a dash, never a fragment to merge with the next token.
+    @inline(__always)
     nonisolated private static func endsWithLineBreakHyphen(_ token: String) -> Bool {
+        guard token.utf8.last == 0x2D else { return false }
         var trailing = token.unicodeScalars.reversed().makeIterator()
-        guard trailing.next() == "-" else { return false }
+        _ = trailing.next()
         guard let previous = trailing.next() else { return true }
         return !isDashRunScalar(previous)
     }
@@ -178,7 +277,9 @@ enum Tokenizer {
         into output: inout [String],
         carry: inout String?
     ) {
-        guard token.unicodeScalars.contains(where: isDashRunScalar) else {
+        // 0x2D is '-', and 0xE2 leads the UTF-8 encoding of U+2013/U+2014/U+2015.
+        guard token.utf8.contains(where: { $0 == 0x2D || $0 == 0xE2 }),
+              token.unicodeScalars.contains(where: isDashRunScalar) else {
             appendBufferedToken(token, firstOpener: firstOpener, into: &output, carry: &carry)
             return
         }

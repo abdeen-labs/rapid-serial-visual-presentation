@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -87,22 +88,47 @@ enum ReaderFont: String, CaseIterable, Identifiable {
     }
 
     /// Returns a platform-native font (`UIFont` on iOS, `NSFont` on macOS),
-    /// with automatic fallback to the system font.
+    /// with automatic fallback to the system font. Cached per (font, size, bold)
+    /// to avoid repeated CoreText descriptor lookups on every word tick.
+    private nonisolated struct PlatformFontKey: Hashable, Sendable {
+        let font: ReaderFont
+        let sizeTenths: Int
+        let bold: Bool
+    }
+
     #if os(iOS)
-    func platformFont(size: CGFloat, bold: Bool = false) -> UIFont {
-        let name = bold ? boldPostScriptName : regularPostScriptName
-        if let custom = UIFont(name: name, size: size) {
-            return custom
+    private nonisolated static let platformFontCache = OSAllocatedUnfairLock<[PlatformFontKey: UIFont]>(initialState: [:])
+
+    nonisolated func platformFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        let key = PlatformFontKey(font: self, sizeTenths: Int((size * 10).rounded()), bold: bold)
+        if let cached = Self.platformFontCache.withLock({ $0[key] }) {
+            return cached
         }
-        return .systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        let name = bold ? boldPostScriptName : regularPostScriptName
+        let resolved = UIFont(name: name, size: size)
+            ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        Self.platformFontCache.withLock { cache in
+            if cache.count > 64 { cache.removeAll(keepingCapacity: true) }
+            cache[key] = resolved
+        }
+        return resolved
     }
     #elseif os(macOS)
-    func platformFont(size: CGFloat, bold: Bool = false) -> NSFont {
-        let name = bold ? boldPostScriptName : regularPostScriptName
-        if let custom = NSFont(name: name, size: size) {
-            return custom
+    private nonisolated static let platformFontCache = OSAllocatedUnfairLock<[PlatformFontKey: NSFont]>(initialState: [:])
+
+    nonisolated func platformFont(size: CGFloat, bold: Bool = false) -> NSFont {
+        let key = PlatformFontKey(font: self, sizeTenths: Int((size * 10).rounded()), bold: bold)
+        if let cached = Self.platformFontCache.withLock({ $0[key] }) {
+            return cached
         }
-        return .systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        let name = bold ? boldPostScriptName : regularPostScriptName
+        let resolved = NSFont(name: name, size: size)
+            ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        Self.platformFontCache.withLock { cache in
+            if cache.count > 64 { cache.removeAll(keepingCapacity: true) }
+            cache[key] = resolved
+        }
+        return resolved
     }
     #endif
 }

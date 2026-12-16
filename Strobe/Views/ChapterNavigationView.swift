@@ -9,6 +9,12 @@ import SwiftUI
 /// current-chapter computation) invalidates only this small subtree on every
 /// word tick instead of the whole reader.
 struct ChapterNavigationView: View {
+    private final class PausedSnapshot {
+        var chapterIndex: Int = 0
+        var canGoPrevious: Bool = false
+        var canGoNext: Bool = false
+    }
+
     let chapters: [Chapter]
     let engine: RSVPEngine
     /// The speed the chapter list gives lengths at.
@@ -19,6 +25,7 @@ struct ChapterNavigationView: View {
     @Binding var showChapterPicker: Bool
     /// Called after any chapter jump — the reader clears its completion overlay.
     var onNavigate: () -> Void = {}
+    @State private var pausedSnapshot = PausedSnapshot()
 
     /// A "previous chapter" tap within this many words of where the chapter's
     /// reading starts, after any heading its announcement stands in for, goes
@@ -33,22 +40,31 @@ struct ChapterNavigationView: View {
         return ChapterTimeline.index(in: chapters, containing: engine.currentIndex) ?? 0
     }
 
-    private var canGoPreviousChapter: Bool {
-        guard let idx = currentChapterIndex else { return false }
-        return !isNearStart(ofChapterAt: idx) || idx > 0
-    }
-
     private func isNearStart(ofChapterAt idx: Int) -> Bool {
         engine.currentIndex <= engine.readingStart(ofChapterAt: chapters[idx].wordIndex) + Self.nearChapterStartThreshold
     }
 
-    private var canGoNextChapter: Bool {
-        guard let idx = currentChapterIndex else { return false }
-        return idx + 1 < chapters.count
+    /// Reads `engine.currentIndex` only while paused so the hidden bottom
+    /// bar isn't invalidated on every word tick during playback.
+    private func displayState() -> (idx: Int, canGoPrevious: Bool, canGoNext: Bool) {
+        if engine.isPlaying {
+            return (pausedSnapshot.chapterIndex, pausedSnapshot.canGoPrevious, pausedSnapshot.canGoNext)
+        }
+        let resolved = currentChapterIndex
+        let idx = resolved ?? 0
+        let canGoPrevious = resolved.map { !isNearStart(ofChapterAt: $0) || $0 > 0 } ?? false
+        let canGoNext = resolved.map { $0 + 1 < chapters.count } ?? false
+        pausedSnapshot.chapterIndex = idx
+        pausedSnapshot.canGoPrevious = canGoPrevious
+        pausedSnapshot.canGoNext = canGoNext
+        return (idx, canGoPrevious, canGoNext)
     }
 
     var body: some View {
-        let idx = currentChapterIndex ?? 0
+        let state = displayState()
+        let idx = state.idx
+        let canGoPrevious = state.canGoPrevious
+        let canGoNext = state.canGoNext
         let title = chapters.indices.contains(idx) ? chapters[idx].title : ""
 
         HStack(spacing: 0) {
@@ -59,7 +75,7 @@ struct ChapterNavigationView: View {
                     .frame(width: 52, height: 44)
                     .contentShape(Rectangle())
             }
-            .disabled(!canGoPreviousChapter)
+            .disabled(!canGoPrevious)
             .accessibilityLabel("Previous chapter")
 
             Button {
@@ -91,7 +107,7 @@ struct ChapterNavigationView: View {
                     .frame(width: 52, height: 44)
                     .contentShape(Rectangle())
             }
-            .disabled(!canGoNextChapter)
+            .disabled(!canGoNext)
             .accessibilityLabel("Next chapter")
         }
         .font(.system(size: 15, weight: .semibold))

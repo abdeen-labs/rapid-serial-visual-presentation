@@ -67,6 +67,13 @@ final class Document {
     /// In-memory cache of decoded block ends.
     @Transient private var cachedBlockEnds: BlockEnds?
 
+    /// Returns already-decoded caches without triggering synchronous decoding,
+    /// allowing background work (such as ``ReadingPace``) to reuse decoded
+    /// arrays when the document is already open.
+    var cachedReadingWordsIfLoaded: [String]? { cachedWords }
+    var cachedComplexityScoresIfLoaded: [Float]? { cachedComplexity }
+    var cachedBlockEndsIfLoaded: BlockEnds? { cachedBlockEnds }
+
     /// The document's words, resolved from `wordsBlob` (preferred) or the legacy `words` array.
     /// Results are cached in memory for the lifetime of the model object.
     var readingWords: [String] {

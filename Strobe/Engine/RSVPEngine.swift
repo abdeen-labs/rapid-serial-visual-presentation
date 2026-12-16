@@ -800,16 +800,79 @@ final class RSVPEngine {
     /// `percentPerLetter > 0` regardless of length — it marks a clause
     /// boundary, not a long word. Pass `punctuationBonus: false` when
     /// punctuation pauses already time that boundary.
+    /// Lookup table for ASCII punctuation matching `CharacterSet.punctuationCharacters`,
+    /// avoiding Foundation `NSString` bridging and allocations on the hot path.
+    nonisolated private static let asciiPunctuationTable: [Bool] = (0..<128).map {
+        CharacterSet.punctuationCharacters.contains(Unicode.Scalar($0)!)
+    }
+
+    @inline(__always)
+    nonisolated private static func isPunctuationScalar(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.value < 128 {
+            return asciiPunctuationTable[Int(scalar.value)]
+        }
+        return CharacterSet.punctuationCharacters.contains(scalar)
+    }
+
     nonisolated static func smartTimingMultiplier(
         for word: String,
         percentPerLetter: Double = 4.0,
         minimumWordLength: Int = 1,
         punctuationBonus: Bool = true
     ) -> Double {
-        let trimmed = word.trimmingCharacters(in: .punctuationCharacters)
-        // The space inside a number unit (`2000 BCE`) is not a letter.
-        let letterCount = trimmed.reduce(into: 0) { count, character in
-            if character != " " { count += 1 }
+        let utf8 = word.utf8
+        guard !utf8.isEmpty else { return 1.0 }
+
+        // Fast pure-ASCII path on contiguous UTF-8 bytes: trims punctuation and
+        // counts non-space letters in place with zero allocations.
+        let asciiMetrics: (letters: Int, trailingPunct: Bool)?? = utf8.withContiguousStorageIfAvailable { bytes -> (Int, Bool)? in
+            let n = bytes.count
+            guard n > 0 else { return (0, false) }
+            for idx in 0..<n where bytes[idx] >= 0x80 {
+                return nil
+            }
+            let trailingPunct = asciiPunctuationTable[Int(bytes[n - 1])]
+            var start = 0
+            var end = n
+            while start < end && asciiPunctuationTable[Int(bytes[start])] { start += 1 }
+            while end > start && asciiPunctuationTable[Int(bytes[end - 1])] { end -= 1 }
+            var count = 0
+            for idx in start..<end where bytes[idx] != 0x20 {
+                count += 1
+            }
+            return (count, trailingPunct)
+        }
+
+        let letterCount: Int
+        let trailingPunctuation: Bool
+        if let unwrapped = asciiMetrics, let metrics = unwrapped {
+            letterCount = metrics.letters
+            trailingPunctuation = metrics.trailingPunct
+        } else {
+            let scalars = word.unicodeScalars
+            var start = scalars.startIndex
+            var end = scalars.endIndex
+            trailingPunctuation = isPunctuationScalar(scalars[scalars.index(before: end)])
+
+            while start < end && isPunctuationScalar(scalars[start]) {
+                scalars.formIndex(after: &start)
+            }
+            while end > start {
+                let prev = scalars.index(before: end)
+                if isPunctuationScalar(scalars[prev]) {
+                    end = prev
+                } else {
+                    break
+                }
+            }
+            if start < end {
+                let trimmed = word[start..<end]
+                letterCount = trimmed.reduce(into: 0) { count, character in
+                    if character != " " { count += 1 }
+                }
+            } else {
+                letterCount = 0
+            }
         }
 
         var multiplier = 1.0
@@ -817,7 +880,7 @@ final class RSVPEngine {
             multiplier += Double(letterCount) * (percentPerLetter / 100.0)
         }
 
-        if punctuationBonus, percentPerLetter > 0, hasTrailingPunctuation(word) {
+        if punctuationBonus, percentPerLetter > 0, trailingPunctuation {
             multiplier += 0.2
         }
 
@@ -840,11 +903,6 @@ final class RSVPEngine {
         let snapped = ((Double(baseWPM) + delta) / step).rounded() * step
         return Int(min(ReaderSettings.wpmRange.upperBound,
                        max(ReaderSettings.wpmRange.lowerBound, snapped)))
-    }
-
-    nonisolated private static func hasTrailingPunctuation(_ word: String) -> Bool {
-        guard let last = word.unicodeScalars.last else { return false }
-        return CharacterSet.punctuationCharacters.contains(last)
     }
 
     deinit {

@@ -100,8 +100,36 @@ nonisolated enum Acronym {
     }
 
     private static func shape(of word: String) -> Shape {
-        guard word.unicodeScalars.contains(where: { letterCase(of: $0) == .capital }) else {
-            return Shape()
+        // Fast bare-byte check on contiguous UTF-8: skip all-lowercase words
+        // and ordinary title-cased ASCII words ("The", "Across", "Wait")
+        // without calling scanShape or decoding Unicode scalars.
+        let fastCheck: Bool? = word.utf8.withContiguousStorageIfAvailable { bytes in
+            var capitals = 0
+            var hasLower = false
+            var hasDigitOrSep = false
+            for i in 0..<bytes.count {
+                let b = bytes[i]
+                if b >= 0x80 { return true } // non-ASCII: defer to full Unicode scan
+                if b >= 0x41 && b <= 0x5A {
+                    capitals += 1
+                } else if b >= 0x61 && b <= 0x7A {
+                    hasLower = true
+                } else if (b >= 0x30 && b <= 0x39) || b == 0x2D || b == 0x2F {
+                    hasDigitOrSep = true
+                }
+            }
+            // Need at least one capital; a single capital with lowercase letters
+            // and no digits/separators ("The", "San", "Ms") is never an acronym.
+            if capitals == 0 { return false }
+            if capitals == 1 && hasLower && !hasDigitOrSep { return false }
+            return true
+        }
+        if let needsScan = fastCheck {
+            guard needsScan else { return Shape() }
+        } else {
+            guard word.unicodeScalars.contains(where: { letterCase(of: $0) == .capital }) else {
+                return Shape()
+            }
         }
         return scanShape(of: word)
     }

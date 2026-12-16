@@ -19,10 +19,14 @@ enum ComplexityStorage {
     nonisolated static func decode(_ data: Data) -> [Float] {
         guard !data.isEmpty else { return [] }
         let count = data.count / MemoryLayout<Float>.size
-        return data.withUnsafeBytes { buffer in
-            (0..<count).map { i in
-                buffer.loadUnaligned(fromByteOffset: i * MemoryLayout<Float>.size, as: Float.self)
+        guard count > 0 else { return [] }
+        return [Float](unsafeUninitializedCapacity: count) { dst, initializedCount in
+            data.withUnsafeBytes { src in
+                if let srcBase = src.baseAddress, let dstBase = dst.baseAddress {
+                    memcpy(dstBase, srcBase, count * MemoryLayout<Float>.size)
+                }
             }
+            initializedCount = count
         }
     }
 }

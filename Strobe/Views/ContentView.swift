@@ -280,13 +280,14 @@ struct ContentView: View {
     // MARK: - Library content
 
     private var libraryContent: some View {
-        Group {
+        let displayed = displayedDocuments
+        return Group {
             if documents.isEmpty && !isProcessingImport {
                 emptyLibrary
-            } else if displayedDocuments.isEmpty && !isProcessingImport {
+            } else if displayed.isEmpty && !isProcessingImport {
                 ContentUnavailableView.search(text: trimmedSearchText)
             } else {
-                libraryGrid
+                libraryGrid(displayed)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -294,7 +295,7 @@ struct ContentView: View {
         #if os(macOS)
         // With no grid scrolling under it, the window toolbar would draw
         // its background as a bar over the empty state.
-        .toolbarBackground(displayedDocuments.isEmpty && !isProcessingImport ? .hidden : .automatic, for: .windowToolbar)
+        .toolbarBackground(displayed.isEmpty && !isProcessingImport ? .hidden : .automatic, for: .windowToolbar)
         #endif
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             guard !providers.isEmpty else { return false }
@@ -309,7 +310,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
     }
 
-    private var libraryGrid: some View {
+    private func libraryGrid(_ displayed: [Document]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 if let document = continueReadingDocument {
@@ -332,7 +333,7 @@ struct ContentView: View {
                             cancelImports()
                         }
                     }
-                    ForEach(displayedDocuments) { document in
+                    ForEach(displayed) { document in
                         DocumentTile(
                             document: document,
                             onRename: { beginRename(document) },

@@ -37,7 +37,42 @@ nonisolated struct PunctuationMarks: OptionSet, Hashable, Sendable {
     /// - An em dash, `--`, or ellipsis fused between two words
     ///   (`elements—stone`, `wait...what`) counts as if it were trailing. An
     ///   internal en dash or hyphen (`1990–1995`, `well-known`) does not.
+    /// Bytes that can contribute to a pause-worthy punctuation mark: the 11
+    /// ASCII pause/bracket marks plus any non-ASCII lead/continuation byte.
+    private static let markCandidateByte: [Bool] = {
+        var table = [Bool](repeating: false, count: 256)
+        for ch: UInt8 in [
+            0x2E, // .
+            0x21, // !
+            0x3F, // ?
+            0x2C, // ,
+            0x3B, // ;
+            0x3A, // :
+            0x2D, // -
+            0x29, // )
+            0x5D, // ]
+            0x7D, // }
+            0x22, // "
+        ] {
+            table[Int(ch)] = true
+        }
+        for b in 0x80...0xFF {
+            table[b] = true
+        }
+        return table
+    }()
+
     static func marks(in word: String) -> PunctuationMarks {
+        // Fast bare-byte check: ~80% of words contain no pause-worthy marks at all.
+        guard word.utf8.contains(where: { markCandidateByte[Int($0)] }) else {
+            return []
+        }
+        return scanMarks(in: word)
+    }
+
+    /// Kept out of line so ``marks(in:)`` stays a bare byte scan for ordinary words.
+    @inline(never)
+    private static func scanMarks(in word: String) -> PunctuationMarks {
         let scalars = word.unicodeScalars
         var marks: PunctuationMarks = []
         var canEndSentence = true
@@ -82,6 +117,13 @@ nonisolated struct PunctuationMarks: OptionSet, Hashable, Sendable {
             }
         }
 
+        // Only run the internal fused-dash / fused-ellipsis scan if the
+        // remaining prefix actually contains '-', '.', or a non-ASCII byte (0xE2 leads —/―/…/⸺/⸻).
+        let prefixUTF8 = word.utf8[..<end]
+        guard prefixUTF8.contains(where: { $0 == 0x2D || $0 == 0x2E || $0 == 0xE2 }) else {
+            return marks
+        }
+
         var hasWordCharacter = false
         var hyphenRun = 0
         var periodRun = 0
@@ -90,9 +132,17 @@ nonisolated struct PunctuationMarks: OptionSet, Hashable, Sendable {
             hyphenRun = kind == .hyphen ? hyphenRun + 1 : 0
             periodRun = kind == .period ? periodRun + 1 : 0
             if kind == .other {
-                hasWordCharacter = hasWordCharacter
-                    || scalar.properties.isAlphabetic
-                    || scalar.properties.numericType != nil
+                if !hasWordCharacter {
+                    let v = scalar.value
+                    if v < 0x80 {
+                        hasWordCharacter = (v >= 0x61 && v <= 0x7A)
+                            || (v >= 0x41 && v <= 0x5A)
+                            || (v >= 0x30 && v <= 0x39)
+                    } else {
+                        hasWordCharacter = scalar.properties.isAlphabetic
+                            || scalar.properties.numericType != nil
+                    }
+                }
             } else if hasWordCharacter {
                 if kind == .emDash || hyphenRun == 2 { marks.insert(.dash) }
                 if kind == .ellipsis || periodRun == 3 { marks.insert(.ellipsis) }

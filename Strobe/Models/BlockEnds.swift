@@ -42,6 +42,10 @@ nonisolated struct BlockEnds: Equatable, Sendable {
         self.kinds = kinds.filter { $0.key >= 0 }
     }
 
+    fileprivate init(validated kinds: [Int: Kind]) {
+        self.kinds = kinds
+    }
+
     var isEmpty: Bool { kinds.isEmpty }
     var count: Int { kinds.count }
 
@@ -90,8 +94,16 @@ nonisolated struct BlockEnds: Equatable, Sendable {
     }
 
     private static func startsLowercase(_ word: String) -> Bool {
-        guard let first = word.first(where: { $0.isLetter || $0.isNumber }) else { return false }
-        return first.isLowercase
+        for b in word.utf8 {
+            if b < 0x80 {
+                if b >= 0x61 && b <= 0x7A { return true }
+                if (b >= 0x41 && b <= 0x5A) || (b >= 0x30 && b <= 0x39) { return false }
+            } else {
+                guard let first = word.first(where: { $0.isLetter || $0.isNumber }) else { return false }
+                return first.isLowercase
+            }
+        }
+        return false
     }
 }
 
@@ -126,6 +138,7 @@ nonisolated enum BlockEndStorage {
     static func decode(_ data: Data?) -> BlockEnds {
         guard let data, !data.isEmpty else { return .none }
         var kinds: [Int: BlockEnds.Kind] = [:]
+        kinds.reserveCapacity(data.count / 2 + 1)
         var previous = -1
         var value: UInt64 = 0
         var shift: UInt64 = 0
@@ -144,6 +157,6 @@ nonisolated enum BlockEndStorage {
             value = 0
             shift = 0
         }
-        return BlockEnds(kinds)
+        return BlockEnds(validated: kinds)
     }
 }
