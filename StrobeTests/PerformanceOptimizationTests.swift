@@ -9,7 +9,7 @@ import UIKit
 
 /// Correctness regression tests for optimized hot paths, plus an opt-in
 /// book-length benchmark suite (enable with `STROBE_RUN_BENCHMARKS=1` under
-/// `-O` to reproduce the performance timings).
+/// `-O` to measure current hot-path timings).
 struct PerformanceOptimizationTests {
 
     // MARK: - Correctness regression tests

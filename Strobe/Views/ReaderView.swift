@@ -1581,8 +1581,9 @@ private struct ReaderProgressView: View {
         VStack(spacing: 10) {
             ReadingProgressBar(progress: progress, height: isScrubbing ? 8 : 4)
                 // Don't sweep the bar from the last paused position during the
-                // bottom bar's play/pause fade-in.
-                .animation(nil, value: progress)
+                // bottom bar's play/pause fade-in, while keeping scrub/press
+                // animations intact.
+                .animation(nil, value: engine.isPlaying)
                 .frame(height: 8)
 
             ReaderProgressLabels(percent: percent, minutesLeft: minutesLeft)

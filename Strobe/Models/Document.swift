@@ -105,57 +105,10 @@ final class Document {
         return decoded
     }
 
-    /// Asynchronously resolves ``readingWords``, decoding the blob off the
-    /// main actor so opening a large document doesn't hitch the UI.
-    func loadReadingWordsAsync() async -> [String] {
-        if let cachedWords {
-            return cachedWords
-        }
-        let resolvedWords: [String]
-        if let wordsBlob, !wordsBlob.isEmpty {
-            let blob = wordsBlob
-            resolvedWords = await Task.detached(priority: .userInitiated) {
-                WordStorage.decode(blob)
-            }.value
-        } else {
-            resolvedWords = words
-        }
-        cachedWords = resolvedWords
-        return resolvedWords
-    }
-
-    /// Asynchronously resolves ``complexityScores``, decoding the blob off
-    /// the main actor.
-    func loadComplexityScoresAsync() async -> [Float]? {
-        if let cachedComplexity {
-            return cachedComplexity
-        }
-        guard let complexityBlob, !complexityBlob.isEmpty else { return nil }
-        let blob = complexityBlob
-        let decoded = await Task.detached(priority: .userInitiated) {
-            ComplexityStorage.decode(blob)
-        }.value
-        cachedComplexity = decoded
-        return decoded
-    }
-
     /// The document's block ends, decoded from `blockEndsBlob`.
     var blockEnds: BlockEnds {
         if let cachedBlockEnds { return cachedBlockEnds }
         let decoded = BlockEndStorage.decode(blockEndsBlob)
-        cachedBlockEnds = decoded
-        return decoded
-    }
-
-    /// Asynchronously resolves ``blockEnds``, decoding the blob off the main
-    /// actor.
-    func loadBlockEndsAsync() async -> BlockEnds {
-        if let cachedBlockEnds { return cachedBlockEnds }
-        guard let blockEndsBlob, !blockEndsBlob.isEmpty else { return .none }
-        let blob = blockEndsBlob
-        let decoded = await Task.detached(priority: .userInitiated) {
-            BlockEndStorage.decode(blob)
-        }.value
         cachedBlockEnds = decoded
         return decoded
     }
