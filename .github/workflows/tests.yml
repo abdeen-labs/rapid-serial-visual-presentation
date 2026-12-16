@@ -31,15 +31,41 @@ jobs:
   test-ios:
     name: iOS Tests
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v5
 
+      - name: Cache Swift packages
+        uses: actions/cache@v5
+        with:
+          path: .build/SourcePackages
+          key: spm-${{ hashFiles('Strobe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      # Build before booting any simulator: booting a cold iOS 27 simulator in
+      # parallel with xcodebuild contended for CPU, disk, and CoreSimulatorService,
+      # stalling xcodebuild for 5–10 minutes before compilation even started.
+      # Using generic/platform=iOS Simulator with arm64-only keeps the build
+      # completely free of simulator overhead.
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Strobe.xcodeproj \
+            -scheme Strobe \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build/DerivedData \
+            -clonedSourcePackagesDirPath .build/SourcePackages \
+            -skipPackagePluginValidation \
+            ARCHS="$(uname -m)" \
+            ONLY_ACTIVE_ARCH=YES \
+            ENABLE_PREVIEWS=NO \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+
       # Runner images don't always ship the same pre-created simulators
       # (hardcoding a device name broke when an image update dropped it),
       # so pick any available iPhone — and create one if none exist.
-      - name: Select iOS simulator
+      - name: Select and boot iOS simulator
         id: simulator
         run: |
           set -euo pipefail
@@ -95,28 +121,29 @@ jobs:
           )
           echo "Selected simulator: $UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          # Start booting now so the slow simulator boot overlaps the build
-          # phase instead of serializing after it — `simctl boot` returns as
-          # soon as the boot is underway, and xcodebuild attaches to a
-          # booting/booted device without restarting it. This was the silent
-          # multi-minute gap after the build finished.
-          xcrun simctl boot "$UDID" || true
+          # Boot and wait for first-boot data migration while the runner is
+          # otherwise idle, so test-without-building attaches immediately.
+          xcrun simctl bootstatus "$UDID" -b
 
       - name: Run tests
         run: |
-          set -o pipefail
+          set -euo pipefail
+          shopt -s nullglob
+          XCTESTRUN=(.build/DerivedData/Build/Products/*.xctestrun)
+          if [ "${#XCTESTRUN[@]}" -eq 0 ]; then
+            echo "No .xctestrun file found under .build/DerivedData/Build/Products" >&2
+            exit 1
+          fi
           # Parallel testing makes xcodebuild boot a fresh *clone* of the
           # destination (log: "Clone 1 of iPhone 17 Pro"), discarding the
-          # pre-booted device — and with a single unit-test bundle it only
-          # ever creates one worker anyway. Run directly on the booted sim.
-          xcodebuild test \
-            -project Strobe.xcodeproj \
-            -scheme Strobe \
+          # booted device — and with a single unit-test bundle it only ever
+          # creates one worker anyway. Run directly on the booted sim.
+          xcodebuild test-without-building \
+            -derivedDataPath .build/DerivedData \
+            -xctestrun "${XCTESTRUN[0]}" \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
-            -skipPackagePluginValidation \
-            -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+            -parallel-testing-enabled NO | xcbeautify --renderer github-actions
 
       - name: Upload test results
         if: failure()
@@ -128,10 +155,16 @@ jobs:
   test-macos:
     name: macOS Tests
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v5
+
+      - name: Cache Swift packages
+        uses: actions/cache@v5
+        with:
+          path: .build/SourcePackages
+          key: spm-${{ hashFiles('Strobe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
 
       - name: Run tests
         run: |
@@ -140,8 +173,10 @@ jobs:
             -project Strobe.xcodeproj \
             -scheme Strobe \
             -destination 'platform=macOS' \
+            -clonedSourcePackagesDirPath .build/SourcePackages \
             -resultBundlePath TestResults-macOS.xcresult \
             -skipPackagePluginValidation \
+            ENABLE_PREVIEWS=NO \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
 
       - name: Upload test results
