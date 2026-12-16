@@ -52,6 +52,23 @@ nonisolated enum WhatsNew {
 
     /// Every release, newest first.
     static let releases: [Release] = [
+        Release(version: "3.9.1", items: [
+            Item(
+                symbol: "bolt",
+                title: "Faster Imports",
+                detail: "Books, web pages, and long documents import many times faster, with parallel word analysis and streamlined parsing and text cleaning."
+            ),
+            Item(
+                symbol: "book.pages",
+                title: "Quicker to Open, Smoother to Read",
+                detail: "Opening a book loads its words and timing together, and playback does far less work between words."
+            ),
+            Item(
+                symbol: "magnifyingglass",
+                title: "Snappier Text View and Search",
+                detail: "Searching inside a book and jumping between words in the full text view respond much faster, even on book-length documents."
+            ),
+        ]),
         Release(version: "3.9", items: [
             Item(
                 symbol: "doc.richtext",
