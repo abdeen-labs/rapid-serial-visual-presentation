@@ -89,10 +89,10 @@ struct WhatsNewView: View {
 
 extension WhatsNew.Requirement {
     /// Whether this device has it.
-    nonisolated var isMetOnThisDevice: Bool {
+    @MainActor var isMetOnThisDevice: Bool {
         switch self {
-        case .readAloud: KokoroVoiceModel.isSupported
-        case .readAloudInBackground: KokoroVoiceModel.isSupported && KokoroVoiceModel.rendersInBackground
+        case .readAloud: KokoroVoiceModel.isOffered
+        case .readAloudInBackground: KokoroVoiceModel.isOffered && KokoroVoiceModel.rendersInBackground
         case .iOSDevice: Self.isiOSDevice
         case .mac: !Self.isiOSDevice
         }
@@ -130,8 +130,8 @@ extension View {
 extension WhatsNew {
     /// The release Settings shows, as this device shows it; nil when the
     /// running version has none, before or at it.
-    static var runningRelease: Release? {
-        currentRelease(for: appVersion, meets: \.isMetOnThisDevice)
+    @MainActor static var runningRelease: Release? {
+        currentRelease(for: appVersion, meets: { $0.isMetOnThisDevice })
     }
 }
 
@@ -151,7 +151,7 @@ private struct WhatsNewPresenter: ViewModifier {
             currentVersion: WhatsNew.appVersion,
             lastSeen: lastSeenVersion,
             isFreshInstall: !hasSeenTutorial,
-            meets: \.isMetOnThisDevice
+            meets: { $0.isMetOnThisDevice }
         )
     }
 

@@ -70,6 +70,9 @@ enum ReaderSettings {
         /// The app version up to which What's New has been seen: a
         /// `MARKETING_VERSION` string (``WhatsNew``).
         nonisolated static let lastSeenWhatsNewVersion = "lastSeenWhatsNewVersion"
+        /// The App Store storefront StoreKit last told, an ISO 3166-1
+        /// alpha-3 country code (``AppStorefront``).
+        nonisolated static let appStoreStorefront = "appStoreStorefront"
 
         /// Complexity timing's one intensity, before it became
         /// ``complexitySpeedUpIntensity`` and ``complexitySlowDownIntensity``.

@@ -52,7 +52,7 @@ enum VoiceModelUse {
     /// then: the first load compiles the model for the device, which later
     /// loads keep.
     static func install() {
-        guard KokoroVoiceModel.isSupported else { return }
+        guard KokoroVoiceModel.isOffered else { return }
         Task {
             await KokoroVoiceModel.shared.install()
             unloadIfUnused()

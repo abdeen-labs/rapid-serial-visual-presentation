@@ -213,7 +213,7 @@ private enum ReadingMode: CaseIterable, Identifiable {
     /// here for the period.
     static func shown(in stats: ReadingStatistics) -> [ReadingMode] {
         allCases.filter { mode in
-            mode != .readAloud || KokoroVoiceModel.isSupported || stats.voiced.seconds > 0
+            mode != .readAloud || KokoroVoiceModel.isOffered || stats.voiced.seconds > 0
         }
     }
 

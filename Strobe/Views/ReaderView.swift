@@ -390,9 +390,10 @@ struct ReaderView: View {
             if let factor { engine.paceFactor = factor }
         }
         // Reading aloud follows its settings and the voice model's download
-        // while the reader is open.
+        // while the reader is open. Where it stops being offered, a voice
+        // under way stops.
         .task(id: readAloudSetup) {
-            if KokoroVoiceModel.isSupported {
+            if KokoroVoiceModel.isOffered || readAloud.usesVoiceModel {
                 await readAloud.update(readAloudSetup, engine: engine)
             }
         }
@@ -926,8 +927,8 @@ struct ReaderView: View {
                 .opacity(showCompletion ? 0 : 1)
                 .accessibilityAddTraits(.isHeader)
 
-            // Only a device that can run the voice model reads aloud.
-            if KokoroVoiceModel.isSupported {
+            // Only where reading aloud is offered.
+            if KokoroVoiceModel.isOffered {
                 ReadAloudButton(controller: readAloud, isEnabled: readAloudEnabled) { tap in
                     readAloudButtonTapped(tap)
                 }
@@ -1209,7 +1210,7 @@ struct ReaderView: View {
 
     private var readAloudSetup: ReadAloudController.Setup {
         readAloud.setup(
-            isEnabled: readAloudEnabled,
+            isEnabled: readAloudEnabled && KokoroVoiceModel.isOffered,
             isLoaded: isLoaded,
             voice: KokoroVoices.chosen(readAloudVoice).id
         )

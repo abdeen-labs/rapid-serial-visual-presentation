@@ -106,7 +106,7 @@ extension View {
         isEnabled: Binding<Bool>,
         controller: ReadAloudController
     ) -> some View {
-        if KokoroVoiceModel.isSupported {
+        if KokoroVoiceModel.isOffered {
             modifier(ReadAloudPrompts(prompt: prompt, isEnabled: isEnabled, controller: controller))
         } else {
             self

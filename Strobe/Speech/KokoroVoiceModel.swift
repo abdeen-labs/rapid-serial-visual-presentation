@@ -10,7 +10,8 @@ import os
 /// device the first time it loads. FluidAudio's original runtime, which it
 /// uses, and the models it downloads need iOS 17 or macOS 14, as the app
 /// does; only a device with too little memory goes without
-/// (``isSupported``).
+/// (``isSupported``). Nor is it offered in China mainland's App Store
+/// (``isOffered``).
 ///
 /// The files live in two folders, both kept out of backups since they can
 /// always be downloaded again:
@@ -34,16 +35,24 @@ import os
 final class KokoroVoiceModel {
     static let shared = KokoroVoiceModel()
 
-    /// Whether this device can run the model, and so offers reading aloud.
-    /// Reading takes about 300 MB, and FluidAudio reports a 3 GB iPhone
-    /// being killed for its memory while loading the model, so an iPhone or
-    /// iPad needs about 4 GB. Every Mac that runs the app has enough.
+    /// Whether this device can run the model. Reading takes about 300 MB,
+    /// and FluidAudio reports a 3 GB iPhone being killed for its memory
+    /// while loading the model, so an iPhone or iPad needs about 4 GB. Every
+    /// Mac that runs the app has enough.
     nonisolated static var isSupported: Bool {
         #if os(iOS)
         ProcessInfo.processInfo.physicalMemory >= 3_500_000_000
         #else
         true
         #endif
+    }
+
+    /// Whether reading aloud is offered here: on a device that can run the
+    /// model (``isSupported``), outside China mainland's App Store
+    /// (``AppStorefront/offersGeneratedContent``). A view that reads it
+    /// follows the storefront.
+    static var isOffered: Bool {
+        isSupported && AppStorefront.shared.offersGeneratedContent
     }
 
     enum State: Equatable {

@@ -22,9 +22,9 @@ nonisolated enum WhatsNew {
 
     /// Something only some devices have.
     enum Requirement: Hashable, Sendable {
-        /// Reading aloud runs here (`KokoroVoiceModel.isSupported`).
+        /// Reading aloud is offered here (`KokoroVoiceModel.isOffered`).
         case readAloud
-        /// Reading aloud runs here and goes on in the background
+        /// Reading aloud is offered here and goes on in the background
         /// (`KokoroVoiceModel.rendersInBackground`).
         case readAloudInBackground
         /// An iPhone or iPad rather than a Mac.

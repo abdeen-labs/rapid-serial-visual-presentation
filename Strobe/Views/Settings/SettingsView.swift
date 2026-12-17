@@ -3,8 +3,8 @@ import SwiftUI
 /// App settings: a grouped form in a sheet on iOS, with timing, the
 /// while-reading options, and reading aloud on their own pages; a tabbed
 /// Settings window on macOS. Both are built from the same sections. The
-/// Read Aloud page shows only on a device that can run the voice model
-/// (``KokoroVoiceModel/isSupported``).
+/// Read Aloud page shows only where reading aloud is offered
+/// (``KokoroVoiceModel/isOffered``).
 struct SettingsView: View {
     @State private var showWelcome = false
     @State private var showWhatsNew = false
@@ -36,7 +36,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .tabItem { Label("Display", systemImage: "eye") }
 
-            if KokoroVoiceModel.isSupported {
+            if KokoroVoiceModel.isOffered {
                 Form {
                     ReadAloudSettingsSections()
                 }
@@ -78,7 +78,7 @@ struct SettingsView: View {
                             WhileReadingSections()
                         }
                     }
-                    if KokoroVoiceModel.isSupported {
+                    if KokoroVoiceModel.isOffered {
                         NavigationLink("Read Aloud") {
                             SettingsPage(title: "Read Aloud") {
                                 ReadAloudSettingsSections()

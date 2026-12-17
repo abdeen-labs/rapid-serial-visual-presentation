@@ -23,6 +23,9 @@ struct StrobeApp: App {
 
     init() {
         ReaderSettings.migrate()
+        // Whether reading aloud is offered depends on the App Store's
+        // country, which StoreKit tells asynchronously.
+        AppStorefront.shared.start()
         let container = Self.sharedBootstrap.container
         shareInboxImporter = container.map { ShareInboxImporter(container: $0) }
         if let container {
