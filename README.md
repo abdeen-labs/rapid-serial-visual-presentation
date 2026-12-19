@@ -149,7 +149,7 @@ To run the tests, press <kbd>⌘U</kbd> with the **Strobe** scheme on an iPhone 
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes focused, include tests when you can, and run the test suite before opening a PR. CI runs it on an iPhone simulator and on macOS for every pull request that touches the app, its extensions, the tests, or the project. A new package, font, or downloaded model needs its credit in `Strobe/Models/Acknowledgements.swift`.
+Issues and pull requests are welcome. Keep changes focused, include tests when you can, and run the test suite before opening a PR. CI runs it on an iPhone simulator and on macOS for every pull request that touches the app, its extensions, the tests, or the project. A new package, font, or downloaded model needs its credit in `Strobe/Models/Acknowledgements.swift`. By contributing, you agree that your code can ship in the App Store version of Strobe.
 
 ## License
 
