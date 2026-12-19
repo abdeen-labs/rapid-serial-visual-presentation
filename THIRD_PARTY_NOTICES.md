@@ -14,9 +14,9 @@ The fonts in [`Strobe/Fonts/`](Strobe/Fonts) are redistributed under their own l
 | Inter | `Inter-Regular.ttf`, `Inter-Bold.ttf` | Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter) | SIL Open Font License 1.1 |
 | JetBrains Mono | `JetBrainsMono-Regular.ttf`, `JetBrainsMono-Bold.ttf` | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
 | Space Grotesk | `SpaceGrotesk-Variable.ttf` | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | SIL Open Font License 1.1 |
-| PT Mono | `PTMono.ttc` | Copyright © 2010 ParaType Inc., ParaType Ltd. All rights reserved. | ParaType Free Font License |
-| PT Sans | `PTSans.ttc` | Copyright © 2009 ParaType Ltd. All rights reserved. | ParaType Free Font License |
-| PT Serif | `PTSerif.ttc` | Copyright © 2010 ParaType Ltd. All rights reserved. | ParaType Free Font License |
+| PT Mono | `PTMono-Regular.ttf`, `PTMono-Bold.ttf` | Copyright © 2010 ParaType Inc., ParaType Ltd. All rights reserved. | ParaType Free Font License |
+| PT Sans | `PTSans-Regular.ttf`, `PTSans-Bold.ttf` | Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public), with Reserved Font Names "PT Sans", "PT Serif" and "ParaType". | SIL Open Font License 1.1 |
+| PT Serif | `PTSerif-Regular.ttf`, `PTSerif-Bold.ttf` | Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public), with Reserved Font Names "PT Sans", "PT Serif" and "ParaType". | SIL Open Font License 1.1 |
 
 ### SIL Open Font License 1.1
 

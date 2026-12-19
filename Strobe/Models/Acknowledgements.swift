@@ -341,16 +341,16 @@ nonisolated enum Acknowledgements {
             Credit(
                 name: "PT Sans",
                 author: "ParaType",
-                license: .paraType,
+                license: .ofl,
                 url: URL(string: "https://www.paratype.com/fonts/pt/pt-sans")!,
-                notices: ["Copyright © 2009 ParaType Ltd. All rights reserved."]
+                notices: ["Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public), with Reserved Font Names \"PT Sans\", \"PT Serif\" and \"ParaType\"."]
             ),
             Credit(
                 name: "PT Serif",
                 author: "ParaType",
-                license: .paraType,
+                license: .ofl,
                 url: URL(string: "https://www.paratype.com/fonts/pt/pt-serif")!,
-                notices: ["Copyright © 2010 ParaType Ltd. All rights reserved."]
+                notices: ["Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public), with Reserved Font Names \"PT Sans\", \"PT Serif\" and \"ParaType\"."]
             ),
             Credit(
                 name: "Space Grotesk",
