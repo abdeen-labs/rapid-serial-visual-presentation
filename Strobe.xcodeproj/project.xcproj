@@ -188,6 +188,7 @@
         "INFOPLIST_KEY_CFBundleDisplayName": "Strobe",
         "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.books",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Abdeen Industries",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
@@ -327,7 +328,7 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "StrobeWidget/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Strobe",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Abdeen Industries",
         "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
