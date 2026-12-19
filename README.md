@@ -25,7 +25,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/abdeen-labs/rapid-serial-visual-presentation/tests.yml?style=for-the-badge&label=Tests" alt="Tests" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-Apache_2.0-green?style=for-the-badge" alt="License" />
+    <img src="https://img.shields.io/badge/License-AGPL_3.0-green?style=for-the-badge" alt="License" />
   </a>
   <img src="https://img.shields.io/badge/Platform-iOS_17+_·_macOS_14+-lightgrey?style=for-the-badge&logo=apple" alt="Platform" />
 </p>
@@ -110,7 +110,7 @@ Strobe processes documents and stores your library on your device. With iCloud S
 
 ## Free and open source
 
-Strobe is free, with no subscription or in-app purchases. The source is available under the Apache 2.0 license. If it earns a place in your reading routine, you can [support development on Buy Me a Coffee](https://buymeacoffee.com/cuzeth) or give the repo a star.
+Strobe is free, with no subscription or in-app purchases. The source is available under the AGPL 3.0 license. If it earns a place in your reading routine, you can [support development on Buy Me a Coffee](https://buymeacoffee.com/cuzeth) or give the repo a star.
 
 ---
 
@@ -153,4 +153,4 @@ Issues and pull requests are welcome. Keep changes focused, include tests when y
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). The fonts, FluidAudio, cmark-gfm, and the Kokoro voice model keep their own licenses: see [Third-Party Notices](THIRD_PARTY_NOTICES.md), or Settings ▸ About ▸ Acknowledgements in the app.
+Copyright 2026 Abdeen Industries. Licensed under the [GNU Affero General Public License v3.0](LICENSE): you can use, change, and share Strobe, and if you release something built from it, you have to publish its full source under the same license. The fonts, FluidAudio, cmark-gfm, and the Kokoro voice model keep their own licenses: see [Third-Party Notices](THIRD_PARTY_NOTICES.md), or Settings ▸ About ▸ Acknowledgements in the app.

@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Strobe's own code is licensed under the [Apache License, Version 2.0](LICENSE).
+Strobe's own code is licensed under the [GNU Affero General Public License v3.0](LICENSE). The parts contributed by Bryan Ward (Markdown import) and cjonesde (hold-to-read speed control) were contributed under the [Apache License, Version 2.0](LICENSES/Apache-2.0.txt).
 
 The app credits everything it ships or downloads in **Settings ▸ About ▸ Acknowledgements**, with each project's copyright lines and full license: the Kokoro voice model and its files, FluidAudio and the projects it compiles in, the cmark-gfm Markdown parser and the projects it compiles in, and the fonts. The list lives in [`Strobe/Models/Acknowledgements.swift`](Strobe/Models/Acknowledgements.swift), and the license texts in [`Strobe/Models/AcknowledgementLicenses.swift`](Strobe/Models/AcknowledgementLicenses.swift).
 
