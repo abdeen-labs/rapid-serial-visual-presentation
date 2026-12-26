@@ -78,12 +78,19 @@ struct AcknowledgementsTests {
 
     /// The build strips FluidAudio's LuxTTS lexicon, which is derived from
     /// espeak-ng and which Strobe never reads, from the package's resource
-    /// bundle.
-    @Test func fluidAudioResourcesLeaveOutTheLuxTTSLexicon() throws {
-        let bundleURL = try #require(Bundle.main.url(forResource: "FluidAudio_FluidAudio", withExtension: "bundle"))
-        let files = try #require(FileManager.default.enumerator(at: bundleURL, includingPropertiesForKeys: nil))
-            .compactMap { ($0 as? URL)?.lastPathComponent }
-        #expect(!files.isEmpty)
-        #expect(!files.contains { $0.hasPrefix("luxtts_") }, "\(files)")
+    /// bundle. Nothing else in the app has it either, apart from this test
+    /// bundle's own copy of the package's resources, which never ships.
+    @Test func theAppLeavesOutTheLuxTTSLexicon() throws {
+        #expect(Bundle.main.url(forResource: "FluidAudio_LuxTtsG2pResources", withExtension: "bundle") != nil)
+        let files = try #require(FileManager.default.enumerator(at: Bundle.main.bundleURL, includingPropertiesForKeys: nil))
+        var lexicon: [String] = []
+        for case let file as URL in files {
+            if file.pathExtension == "xctest" {
+                files.skipDescendants()
+            } else if file.lastPathComponent.hasPrefix("luxtts_") {
+                lexicon.append(file.path)
+            }
+        }
+        #expect(lexicon.isEmpty)
     }
 }

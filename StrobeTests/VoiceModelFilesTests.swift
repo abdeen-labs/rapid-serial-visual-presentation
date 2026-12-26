@@ -83,6 +83,51 @@ struct VoiceModelFilesTests {
         #expect(KokoroVoiceModel.repositoryDirectory(in: folder).path == "/Voices/kokoro-82m-coreml/ANE")
     }
 
+    // MARK: - The text frontend
+
+    /// Builds before FluidAudio 0.18 kept it elsewhere: it moves into the
+    /// model's folder, without the files English never reads.
+    @Test func anEarlierBuildsFrontendMovesIn() throws {
+        let folder = try makeFolder()
+        let earlier = try makeFolder()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: earlier)
+        }
+        for name in ["us_lexicon_cache.json", "g2p_vocab.json", "fr_lexicon_cache.json"] {
+            try Data(name.utf8).write(to: earlier.appending(path: name))
+        }
+
+        KokoroVoiceModel.adoptEarlierFrontend(from: earlier, into: folder)
+
+        let frontend = KokoroVoiceModel.frontendDirectory(in: folder)
+        #expect(frontend.path == folder.appending(path: "kokoro").path)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: frontend.path).sorted() == ["g2p_vocab.json", "us_lexicon_cache.json"])
+        #expect(!FileManager.default.fileExists(atPath: earlier.path))
+    }
+
+    /// One already there stays, as does an earlier one with no model to
+    /// move in with.
+    @Test func aFrontendMovesInOnlyWhereItsMissing() throws {
+        let folder = try makeFolder()
+        let earlier = try makeFolder()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: earlier)
+        }
+        try Data("old".utf8).write(to: earlier.appending(path: "g2p_vocab.json"))
+        let frontend = KokoroVoiceModel.frontendDirectory(in: folder)
+        try FileManager.default.createDirectory(at: frontend, withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: frontend.appending(path: "g2p_vocab.json"))
+
+        KokoroVoiceModel.adoptEarlierFrontend(from: earlier, into: folder)
+        KokoroVoiceModel.adoptEarlierFrontend(from: earlier, into: folder.appending(path: "Missing"))
+
+        #expect(try Data(contentsOf: frontend.appending(path: "g2p_vocab.json")) == Data("new".utf8))
+        #expect(FileManager.default.fileExists(atPath: earlier.appending(path: "g2p_vocab.json").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Missing").path))
+    }
+
     // MARK: - Unfinished downloads
 
     /// Nothing to remove, and nothing made by looking.

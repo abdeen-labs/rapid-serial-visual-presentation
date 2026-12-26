@@ -13,17 +13,15 @@ import os
 /// (``isSupported``). Nor is it offered in China mainland's App Store
 /// (``isOffered``).
 ///
-/// The files live in two folders, both kept out of backups since they can
-/// always be downloaded again:
-///
-/// - `Voices` in Application Support holds the model's seven stages and a
-///   voice pack for each voice offered (``KokoroVoices/all``), so every one
-///   reads offline. A voice offered since the model was installed gets its
-///   pack when the model next loads.
-/// - FluidAudio keeps the English text frontend (a pronunciation lexicon
-///   and a small spelling-to-sound model) in its own folder whatever the
-///   model's folder is: `fluidaudio` in Application Support on iOS, and in
-///   `~/.cache` on macOS.
+/// The files live in `Voices` in Application Support, kept out of backups
+/// since they can always be downloaded again: the model's seven stages, the
+/// English text frontend (a pronunciation lexicon and a small
+/// spelling-to-sound model), and a voice pack for each voice offered
+/// (``KokoroVoices/all``), so every one reads offline. A voice offered since
+/// the model was installed gets its pack when the model next loads. Builds
+/// before FluidAudio 0.18 kept the frontend in a folder of its own, which
+/// moves here before the model's first use
+/// (``adoptEarlierFrontend(from:into:)``).
 ///
 /// A finished install records which of the model's commits it holds
 /// (``Installation``). One from a build that pinned another downloads this
@@ -96,8 +94,8 @@ final class KokoroVoiceModel {
         filesDownloadSize + Int64(KokoroVoices.all.count - 1) * voicePackDownloadSize
 
     /// The model with its default voice (82.8 MB) and the text frontend
-    /// (42.1 MB).
-    nonisolated static let filesDownloadSize: Int64 = 124_900_000
+    /// (12.0 MB).
+    nonisolated static let filesDownloadSize: Int64 = 94_800_000
 
     /// One more voice: about 2.7 MB of text, kept as 0.5 MB.
     nonisolated static let voicePackDownloadSize: Int64 = 2_670_000
@@ -144,19 +142,20 @@ final class KokoroVoiceModel {
     ///   - directory: Where the model goes; `Voices` in Application Support
     ///     unless a test says otherwise.
     ///   - version: FluidAudio's Kokoro runtime. ``KokoroAneVersion/v3``
-    ///     needs iOS 18 or macOS 15 and isn't used: on macOS 27.0.1 with an
-    ///     M3 Pro, every chunk of 5 seconds or less (200 or fewer acoustic
-    ///     frames, its fast path) aborts the app in its GPU source generator,
-    ///     `MPSRuntime.mm:1519: failed assertion 'shape for TensorData is not
-    ///     static'`, with `'mps.expand_dims' op invalid axis` logged before
-    ///     it. FluidAudio pins that stage to the GPU. Longer chunks read, but
-    ///     slower than with the original runtime. The original keeps Metal out
-    ///     of Core ML on OS 27.
+    ///     needs iOS 18 or macOS 15 and isn't used: with FluidAudio 0.17 on
+    ///     macOS 27.0.1 with an M3 Pro, every chunk of 5 seconds or less (200
+    ///     or fewer acoustic frames, its fast path) aborted the app in its
+    ///     GPU source generator, `MPSRuntime.mm:1519: failed assertion 'shape
+    ///     for TensorData is not static'`, with `'mps.expand_dims' op invalid
+    ///     axis` logged before it, and longer chunks read slower than with
+    ///     the original runtime. FluidAudio 0.18.3 took v3 off the GPU on
+    ///     OS 27, as the original is, which hasn't been measured here.
     init(directory: URL = KokoroVoiceModel.defaultDirectory, version: KokoroAneVersion = .legacy) {
         self.directory = directory
         self.version = version
         ModelRegistry.revisionOverrides[Self.modelRepository] = Self.modelRevision
         manager = Self.makeManager(directory: directory, version: version)
+        Self.adoptEarlierFrontend(into: directory)
         if let installation = Self.installation(in: directory) {
             state = .installed
             installedSize = Self.measuredSize(of: directory, sharesWeights: installation.sharesCompiledWeights)
@@ -171,11 +170,12 @@ final class KokoroVoiceModel {
     /// The repository's commit the model downloads from, the one it was
     /// measured with, so a change to its `main` can't replace it under a
     /// released app. FluidAudio applies it to the model's stages and to the
-    /// text frontend, its pronunciation lexicon included. Only the voice
-    /// packs come from `main`, and the lexicon too should FluidAudio find it
-    /// missing once the frontend has downloaded. Each install records the
-    /// commit it came from, and one from another downloads again before it
-    /// loads, so a change here reaches every install.
+    /// spelling-to-sound model, and ``downloadLexicon(into:)`` to the
+    /// pronunciation lexicon. Only the voice packs come from `main`, and the
+    /// lexicon too should FluidAudio find it missing once the frontend has
+    /// downloaded. Each install records the commit it came from, and one
+    /// from another downloads again before it loads, so a change here
+    /// reaches every install.
     nonisolated static let modelRevision = "e61d9ee79a01ad4ebf6b3d8bcfe2a03f6b8da105"
 
     /// The commit installs came from before they recorded one, which was
@@ -187,17 +187,28 @@ final class KokoroVoiceModel {
         URL.applicationSupportDirectory.appending(path: "Voices", directoryHint: .isDirectory)
     }
 
+    /// A manager that reads every line with the one vocoder installs have.
+    /// Left to choose, FluidAudio downloads a second before the model loads
+    /// (`KokoroVocoder_v2`, 49 MB), for lines of 16 seconds or more, and
+    /// ``modelRevision`` doesn't have it, so the load would fail.
     private static func makeManager(directory: URL, version: KokoroAneVersion) -> KokoroAneManager {
-        KokoroAneManager(variant: .english, directory: directory, computeUnits: computeUnits, version: version)
+        KokoroAneManager(
+            variant: .english,
+            directory: directory,
+            computeUnits: computeUnits,
+            version: version,
+            vocoderPrecision: .float16
+        )
     }
 
     /// Where Core ML runs each of the model's stages: FluidAudio's choice
     /// for this system, but with the second stage, which predicts each
-    /// sound's length, on the CPU alone.
+    /// sound's length, always on the CPU alone.
     ///
-    /// FluidAudio splits that stage between the Neural Engine and the CPU.
-    /// Split so, on macOS 27.2 with an M3 Pro, Core ML sometimes took the
-    /// stage's token count from the wrong buffer: a line in a book
+    /// FluidAudio does the same since 0.18.5. Before, it split that stage
+    /// between the Neural Engine and the CPU. Split so, on macOS 27.2 with
+    /// an M3 Pro, Core ML sometimes took the stage's token count from the
+    /// wrong buffer: a line in a book
     /// (`“Now I will tell you something very important.`) failed with
     /// `Tile: Shape deduction failed as reps[0]=-1255065905`, and on other
     /// renders asked for so much memory that the system ran out. On the CPU
@@ -297,9 +308,13 @@ final class KokoroVoiceModel {
         logAdvisory()
         let voices = KokoroVoices.all.map(\.id)
         do {
-            try Self.prepareFolders(directory)
+            try Self.prepareFolder(directory)
             // Everything downloads before the compile, so the state only
             // moves forward: the frontend, the model, then the voices.
+            // The lexicon follows the spelling-to-sound model, whose
+            // download can clear the folder they share.
+            try await KokoroAneResourceDownloader.ensureG2PAssets(directory: directory)
+            try await Self.downloadLexicon(into: directory)
             try await manager.prepareEnglishFrontend()
             try Task.checkCancellation()
             if version == .legacy {
@@ -521,14 +536,12 @@ final class KokoroVoiceModel {
         return task
     }
 
-    /// Loads the model, then warms it up, so the first chunk read renders as
-    /// fast as the rest: the first phonemizing reads in the pronunciation
-    /// lexicon, which took 0.67 seconds, and the first render sets up Core
-    /// ML's predictions.
+    /// Loads the model, its pronunciation lexicon included, then warms it
+    /// up, so the first chunk read renders as fast as the rest: the first
+    /// render sets up Core ML's predictions.
     nonisolated private static func loadAndWarmUp(_ manager: KokoroAneManager) async throws {
         try await withTaskCancellationHandler {
             try await manager.initialize()
-            _ = try? await manager.englishPhonemes(for: "Hello.")
             _ = try await manager.synthesizeFromPhonemesDetailed("həlˈO.")
         } onCancel: {
             // FluidAudio loads the model in a task of its own, which only
@@ -563,8 +576,8 @@ final class KokoroVoiceModel {
     /// FluidAudio's cleanup keeps the pronunciation lexicon it parsed, some
     /// 40 MB, and a render under way would have it load the model again.
     /// The old manager frees once the last render with it is done, and the
-    /// next load parses the lexicon again, in its warm-up. FluidAudio's
-    /// spelling-to-sound model stays loaded, with no way to free it.
+    /// next load reads the lexicon in again. FluidAudio's small
+    /// spelling-to-sound model stays loaded: the fresh manager shares it.
     func unload() {
         guard state == .ready, !isBusy, removal == nil else { return }
         manager = Self.makeManager(directory: directory, version: version)
@@ -675,34 +688,58 @@ final class KokoroVoiceModel {
 
 extension KokoroVoiceModel {
 
-    /// How many times a voice pack's download is tried.
-    nonisolated static let voicePackAttempts = 4
+    /// How many times the download of a voice pack or the lexicon is tried.
+    nonisolated static let downloadAttempts = 4
 
-    /// The pause before a voice pack's second try, which doubles before
-    /// each try after it.
-    nonisolated static let voicePackRetryPause: Duration = .seconds(1)
+    /// The pause before a download's second try, which doubles before each
+    /// try after it.
+    nonisolated static let downloadRetryPause: Duration = .seconds(1)
 
     /// Downloads `voice`'s pack into `repository` unless it's there.
-    /// FluidAudio tries each download once, and reports a failure as the
-    /// voice not being one it has, so a failure is tried again after a
-    /// pause (``voicePackAttempts``). Cancelling stops it. Throws
-    /// ``ModelError/downloadFailed`` when the last try fails.
+    /// FluidAudio reports a failure as the voice not being one it has.
     @concurrent
     nonisolated static func downloadVoicePack(_ voice: String, into repository: URL) async throws {
-        var pause = voicePackRetryPause
-        for attempt in 1...voicePackAttempts {
+        try await tryingAgain("the \(voice) voice") {
+            _ = try await KokoroAneResourceDownloader.ensureVoicePack(voice, repoDirectory: repository)
+        }
+    }
+
+    /// Downloads the pronunciation lexicon, from ``modelRevision``, to where
+    /// FluidAudio looks for it, unless it's there. Left to itself, FluidAudio
+    /// takes it from the repository's `main`, and when that fails goes on
+    /// without it, sounding out every word from its spelling.
+    @concurrent
+    nonisolated static func downloadLexicon(into directory: URL) async throws {
+        let name = LexiconAssetCache.englishFileName(british: false)
+        let lexicon = AssetDownloader.Descriptor(
+            description: name,
+            remoteURL: try ModelRegistry.resolveModel(modelRepository, name, revision: modelRevision),
+            destinationURL: frontendDirectory(in: directory).appending(path: name)
+        )
+        try await tryingAgain("the lexicon") {
+            _ = try await AssetDownloader.ensure(lexicon)
+        }
+    }
+
+    /// Runs `download`, of what `name` says, and again after a pause when it
+    /// fails (``downloadAttempts``): FluidAudio tries these downloads once.
+    /// Cancelling stops it. Throws ``ModelError/downloadFailed`` when the
+    /// last try fails.
+    nonisolated private static func tryingAgain(_ name: String, download: () async throws -> Void) async throws {
+        var pause = downloadRetryPause
+        for attempt in 1...downloadAttempts {
             do {
                 try Task.checkCancellation()
-                _ = try await KokoroAneResourceDownloader.ensureVoicePack(voice, repoDirectory: repository)
+                try await download()
                 return
             } catch {
                 try Task.checkCancellation()
                 guard isDownloadFailure(error) else { throw error }
-                guard attempt < voicePackAttempts else {
-                    logger.error("Downloading the \(voice, privacy: .public) voice failed: \(error)")
+                guard attempt < downloadAttempts else {
+                    logger.error("Downloading \(name, privacy: .public) failed: \(error)")
                     throw ModelError.downloadFailed
                 }
-                logger.info("Downloading the \(voice, privacy: .public) voice failed; trying again: \(error)")
+                logger.info("Downloading \(name, privacy: .public) failed; trying again: \(error)")
                 try await Task.sleep(for: pause)
                 pause *= 2
             }
@@ -767,21 +804,49 @@ extension KokoroVoiceModel {
 
     nonisolated static let installationFileName = "Installed.json"
 
-    /// Frontend files FluidAudio downloads with the ones English needs but
-    /// never reads for English: the Spanish and French lexicons, which only
-    /// those languages read, and British and American English word lists
-    /// (`gb_` and `us_`, gold and silver) that nothing in FluidAudio reads.
-    /// English reads only `us_lexicon_cache.json` and the spelling-to-sound
-    /// model, and checks only for those, so these stay deleted.
+    /// Frontend files FluidAudio before 0.18 downloaded with the ones
+    /// English needs, which English never reads: the Spanish and French
+    /// lexicons, and British and American English word lists.
     nonisolated static let unusedFrontendFiles = [
         "es_lexicon_cache.json", "fr_lexicon_cache.json",
         "gb_gold.json", "gb_silver.json", "us_gold.json", "us_silver.json",
     ]
 
-    /// The folder FluidAudio keeps the text frontend in, and its other
-    /// caches.
-    nonisolated static func frontendDirectory() throws -> URL {
-        try TtsCacheDirectory.ensure()
+    /// The folder in `directory` that FluidAudio keeps the text frontend in.
+    nonisolated static func frontendDirectory(in directory: URL) -> URL {
+        directory.appending(path: Repo.kokoro.folderName, directoryHint: .isDirectory)
+    }
+
+    /// Where FluidAudio before 0.18 kept the text frontend, whatever the
+    /// model's folder was.
+    nonisolated static var earlierFrontendDirectory: URL {
+        #if os(macOS)
+        let caches = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".cache")
+        #else
+        let caches = URL.applicationSupportDirectory
+        #endif
+        return caches.appending(path: "fluidaudio/Models/kokoro", directoryHint: .isDirectory)
+    }
+
+    /// Moves the text frontend an earlier build downloaded, whole or in
+    /// part, into the model's folder, where FluidAudio looks for it now.
+    /// Without it, an install from that build would download the frontend
+    /// again, and couldn't read offline until it had.
+    nonisolated static func adoptEarlierFrontend(from earlier: URL = earlierFrontendDirectory, into directory: URL) {
+        let fileManager = FileManager.default
+        let frontend = frontendDirectory(in: directory)
+        guard fileManager.fileExists(atPath: directory.path),
+              fileManager.fileExists(atPath: earlier.path),
+              !fileManager.fileExists(atPath: frontend.path) else { return }
+        do {
+            try fileManager.moveItem(at: earlier, to: frontend)
+        } catch {
+            logger.error("Moving the voice's text frontend failed: \(error)")
+            return
+        }
+        for name in unusedFrontendFiles {
+            try? fileManager.removeItem(at: frontend.appending(path: name))
+        }
     }
 
     /// The folder in `directory` that FluidAudio keeps the model's stages
@@ -809,14 +874,13 @@ extension KokoroVoiceModel {
         try data.write(to: directory.appending(path: installationFileName), options: .atomic)
     }
 
-    /// Creates both folders, out of backups.
-    nonisolated static func prepareFolders(_ directory: URL) throws {
-        for var folder in [directory, try frontendDirectory()] {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
-        }
+    /// Creates the model's folder, out of backups.
+    nonisolated static func prepareFolder(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var folder = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
     }
 
     /// The model's vocabulary, which says what phoneme symbols it reads:
@@ -829,8 +893,8 @@ extension KokoroVoiceModel {
         return try KokoroAneVocab.load(from: newest.url)
     }
 
-    /// The bytes downloaded so far, in both folders, and whether the v3
-    /// runtime's download is complete: FluidAudio writes its manifest last.
+    /// The bytes downloaded so far, and whether the v3 runtime's download is
+    /// complete: FluidAudio writes its manifest last.
     @concurrent
     nonisolated static func downloadedBytes(in directory: URL) async -> (bytes: Int64, hasManifest: Bool) {
         var bytes: Int64 = 0
@@ -841,9 +905,6 @@ extension KokoroVoiceModel {
                 hasManifest = true
             }
         }
-        if let frontend = try? frontendDirectory() {
-            bytes += regularFiles(in: frontend).reduce(0) { $0 + $1.size }
-        }
         return (bytes, hasManifest)
     }
 
@@ -852,9 +913,9 @@ extension KokoroVoiceModel {
         measuredSize(of: directory, sharesWeights: sharesWeights)
     }
 
-    /// What a download that didn't finish left in both folders; nil when
-    /// that's nothing, or when `directory` isn't there, so no download
-    /// started: an install makes it first, and removing deletes it.
+    /// What a download that didn't finish left; nil when that's nothing, or
+    /// when `directory` isn't there, so no download started: an install
+    /// makes it first, and removing deletes it.
     @concurrent
     nonisolated static func unfinishedDownloadSize(in directory: URL) async -> Int64? {
         guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
@@ -862,36 +923,24 @@ extension KokoroVoiceModel {
         return size > 0 ? size : nil
     }
 
-    /// What the files in both folders take on disk. Package weights that
-    /// share their storage with a compiled copy count once.
+    /// What the files take on disk. Package weights that share their storage
+    /// with a compiled copy count once.
     nonisolated static func measuredSize(of directory: URL, sharesWeights: Bool) -> Int64 {
         var total: Int64 = 0
         let shared = sharesWeights ? Set(weightPairs(in: directory).map(\.source.path)) : []
         for file in regularFiles(in: directory) where !shared.contains(file.url.path) {
             total += file.allocated
         }
-        if let frontend = try? frontendDirectory() {
-            total += regularFiles(in: frontend).reduce(0) { $0 + $1.allocated }
-        }
         return total
     }
 
-    /// After the first load: deletes the frontend files English never
-    /// reads, and shares the weights of any source packages with their
-    /// compiled copies.
+    /// After the first load: shares the weights of any source packages with
+    /// their compiled copies.
     /// - Returns: Whether every source package's weights now share their
     ///   storage; true when there are none.
     @concurrent
     nonisolated static func tidyUp(_ directory: URL) async -> Bool {
-        if let frontend = try? frontendDirectory() {
-            let kokoro = frontend
-                .appending(path: KokoroAneResourceDownloader.modelsSubdirectory)
-                .appending(path: Repo.kokoro.folderName)
-            for name in unusedFrontendFiles {
-                try? FileManager.default.removeItem(at: kokoro.appending(path: name))
-            }
-        }
-        return shareCompiledWeights(in: directory)
+        shareCompiledWeights(in: directory)
     }
 
     /// For the v3 runtime, which downloads its stages as source packages and
@@ -945,16 +994,15 @@ extension KokoroVoiceModel {
         }
     }
 
-    /// Deletes the model's folder, the frontend's, and what Core ML compiled
+    /// Deletes the model's folder, a frontend that didn't move into it
+    /// (``adoptEarlierFrontend(from:into:)``), and what Core ML compiled
     /// from them for the device's processors, which nothing else in the app
     /// uses enough to miss: the system would clear it in time anyway.
     @concurrent
     nonisolated static func deleteFiles(in directory: URL) async {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: directory)
-        if let frontend = try? frontendDirectory() {
-            try? fileManager.removeItem(at: frontend)
-        }
+        try? fileManager.removeItem(at: earlierFrontendDirectory)
         if let bundleID = Bundle.main.bundleIdentifier {
             let compiled = URL.cachesDirectory
                 .appending(path: bundleID)

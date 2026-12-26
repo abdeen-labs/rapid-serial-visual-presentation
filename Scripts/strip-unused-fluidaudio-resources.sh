@@ -1,20 +1,23 @@
 #!/bin/sh
 # Removes the resources FluidAudio bundles for its LuxTTS voice from the
-# built app: a pronunciation lexicon derived from espeak-ng (GPL), and its
-# helper file. Strobe reads aloud with Kokoro, whose English frontend never
-# reads them. Runs as the Strobe target's last build phase, before Xcode
+# built app: a pronunciation lexicon and its helper file, both derived from
+# espeak-ng (GPL). Strobe reads aloud with Kokoro, whose English frontend
+# never reads them. Runs as the Strobe target's last build phase, before Xcode
 # signs the app; AcknowledgementsTests checks the app comes out without them.
+# The bundle is the phase's input path, which makes Xcode copy it into the app
+# first: without it, a later build could copy it again after this ran.
 set -eu
 
-bundle="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/FluidAudio_FluidAudio.bundle"
+name="FluidAudio_LuxTtsG2pResources.bundle"
+bundle="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/$name"
 if [ ! -d "$bundle" ]; then
-    echo "error: FluidAudio's resource bundle isn't at $bundle. Update Scripts/strip-unused-fluidaudio-resources.sh for this FluidAudio." >&2
+    echo "error: FluidAudio's LuxTTS resources aren't at $bundle. Update Scripts/strip-unused-fluidaudio-resources.sh for this FluidAudio." >&2
     exit 1
 fi
 
 removed=$(find "$bundle" -name 'luxtts_*' -print -exec rm -f {} +)
 [ -n "$removed" ] || exit 0
-echo "Removed from FluidAudio_FluidAudio.bundle:"
+echo "Removed from $name:"
 echo "$removed"
 
 # Xcode may have signed the bundle when it built the package, and removing

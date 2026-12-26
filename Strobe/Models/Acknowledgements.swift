@@ -142,6 +142,20 @@ nonisolated enum Acknowledgements {
                 url: URL(string: "https://github.com/Greatdane/Convert-Numbers-to-Japanese")!,
                 notices: ["Copyright (c) 2018 David Wilson, https://github.com/Greatdane"]
             ),
+            Credit(
+                name: "Phonon",
+                author: "Gradium",
+                license: .apache2,
+                url: URL(string: "https://github.com/gradium-ai/xn-ptts")!,
+                note: "FluidAudio's text normalizer for Phonon is a Swift port of Gradium's."
+            ),
+            Credit(
+                name: "Paradee",
+                author: "Sahil Mahendrakar",
+                license: .apache2,
+                url: URL(string: "https://github.com/sahilmahendrakar/paradee")!,
+                note: "FluidAudio's pronunciation for Paradee is a Swift port of Paradee's own."
+            ),
         ]
     )
 
@@ -181,7 +195,7 @@ nonisolated enum Acknowledgements {
                 url: URL(string: "https://github.com/NVIDIA/NeMo-text-processing")!,
                 notices: ["Copyright (c) NVIDIA CORPORATION & AFFILIATES."]
             ),
-            // Each crate at the version text-processing-rs v0.3.1 locks, with
+            // Each crate at the version text-processing-rs v0.3.4 locks, with
             // the authors its manifest names and the copyright lines its
             // license files carry.
             rust("rustfst", by: "Alexandre Caulier", at: "https://github.com/Garvys/rustfst"),

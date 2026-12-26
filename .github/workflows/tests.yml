@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Cache Swift packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .build/SourcePackages
           key: spm-${{ hashFiles('Strobe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
@@ -147,7 +147,7 @@ jobs:
 
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: TestResults-iOS
           path: TestResults.xcresult
@@ -158,10 +158,10 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Cache Swift packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .build/SourcePackages
           key: spm-${{ hashFiles('Strobe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
@@ -181,7 +181,7 @@ jobs:
 
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: TestResults-macOS
           path: TestResults-macOS.xcresult

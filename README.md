@@ -55,7 +55,7 @@ Add time for long words and choose pause lengths for sentence ends, commas, dash
 
 ### Listen as you read.
 
-Turn on Read Aloud and a natural voice reads along as the words show, at up to 450 words per minute, in any of 15 American and British English voices. The voice downloads once, about 160 MB, then runs on your device and works offline. On a Mac, and on iOS 27 and later, it reads on while you use other apps or lock the screen, and plays and pauses from Now Playing and your headphones. Reading aloud is for English documents, on every Mac and on iPhones and iPads with about 4 GB of memory or more.
+Turn on Read Aloud and a natural voice reads along as the words show, at up to 450 words per minute, in any of 15 American and British English voices. The voice downloads once, about 130 MB, then runs on your device and works offline. On a Mac, and on iOS 27 and later, it reads on while you use other apps or lock the screen, and plays and pauses from Now Playing and your headphones. Reading aloud is for English documents, on every Mac and on iPhones and iPads with about 4 GB of memory or more.
 
 ### Context and chapter titles
 
@@ -139,7 +139,7 @@ Scripts/         Build-phase scripts
 
 ## Build it yourself
 
-1. Open `Strobe.xcodeproj` in Xcode 27. Xcode fetches the two packages, FluidAudio and swift-cmark, pinned to 0.17.7 and 0.9.0.
+1. Open `Strobe.xcodeproj` in Xcode 27. Xcode fetches the two packages, FluidAudio (from 0.18.8) and swift-cmark (from 0.9.0).
 2. Pick the **Strobe** scheme and an iPhone, iPad, or Mac to run on.
 3. To run on your own device or Mac, choose your team under **Signing & Capabilities** for the **Strobe**, **StrobeShare**, and **StrobeWidgetExtension** targets. App Group IDs and iCloud containers are unique across teams, so also replace `group.com.abdeen.strobe` in `SharedContainer.swift` and the three `.entitlements` files, and replace `iCloud.com.abdeen.strobe` in `CloudRecords.swift` and `Strobe.entitlements`.
 

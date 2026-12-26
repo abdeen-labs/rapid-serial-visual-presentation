@@ -20,7 +20,7 @@
 			<key>Port</key>
 			<string>443</string>
 			<key>Purpose</key>
-			<string>Downloads the Read Aloud voice (about 160 MB) from Hugging Face when you first turn on Read Aloud, and later any voice you don't have yet. After that, reading aloud works offline.</string>
+			<string>Downloads the Read Aloud voice (about 130 MB) from Hugging Face when you first turn on Read Aloud, and later any voice you don't have yet. After that, reading aloud works offline.</string>
 			<key>DenyConsequences</key>
 			<string>If you deny these connections, Read Aloud can't download its voice. Reading works as before.</string>
 		</dict>
