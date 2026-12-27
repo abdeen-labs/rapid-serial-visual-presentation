@@ -14,7 +14,7 @@ import { join, dirname, extname } from "node:path";
 const HERE = import.meta.dir;
 const ROOT = dirname(HERE);
 
-// The app's cover tones (CoverTone in DocumentCover.swift).
+// The app's cover tones (CoverTone.swift).
 const TONE = {
   wine: "#4A1C2A", inkBlue: "#1C2B44", forest: "#1E3B30", plum: "#3D2344", tobacco: "#4B3424",
   deepTeal: "#16393D", slate: "#2E343B", olive: "#3F3D1E", indigo: "#221F40", rust: "#4F2C1C",
@@ -119,23 +119,40 @@ const SHOTS = [
   { id: "09", name: "full-text", tone: "rust", eyebrow: "Full text", headline: "The whole page, one t{a}p away.",
     subtitle: "See where you are in the text, then tap any word to continue from there." },
 
-  // The 6.9" shots that show the reader. 02, 04, 06, 07, and 09 predate this tool.
+  // The 6.9" set.
   { set: "iPhone 6.9-inch", id: "01", name: "one-word", tone: "inkBlue", eyebrow: "Speed reading",
     headline: "One w{o}rd\nat a time.", subtitle: "Each word lands in the same spot, so your eyes can stay still." },
+  { set: "iPhone 6.9-inch", id: "02", name: "library", tone: "wine", eyebrow: "Your library",
+    headline: "Every book,\nbeautifully b{o}und.", subtitle: "Import EPUB, PDF, or text files. Continue Reading picks up at your exact word." },
   // A finger holding the screen and sliding up for speed, drawn over the capture.
   { set: "iPhone 6.9-inch", id: "03", name: "hold-to-read", tone: "deepTeal", eyebrow: "Hold to read",
     headline: "Hold to r{e}ad.\nLet go to pause.", subtitle: "Slide up or down as you read to change speed on the fly.",
     overlay: { kind: "holdDrag", x: 220, top: 557, bottom: 783, finger: 667 } },
+  { set: "iPhone 6.9-inch", id: "04", name: "chapters", tone: "plum", eyebrow: "Chapters",
+    headline: "Every chapter,\nat a gl{a}nce.", subtitle: "See how long each chapter takes, and pick up right where you stopped." },
   { set: "iPhone 6.9-inch", id: "05", name: "while-reading", tone: "tobacco", eyebrow: "While reading",
     headline: "Never lose\nthe th{r}ead.", subtitle: "Show the words on either side, and any quote or parenthesis you're inside." },
+  { set: "iPhone 6.9-inch", id: "06", name: "timing", tone: "forest", eyebrow: "Smart timing",
+    headline: "Pauses where\na reader w{o}uld.", subtitle: "Commas, dashes, and sentence ends each get a pause, and long words get extra time." },
+  { set: "iPhone 6.9-inch", id: "07", name: "make-it-yours", tone: "indigo", eyebrow: "Make it yours",
+    headline: "Your words,\nyour w{a}y.", subtitle: "Seven typefaces, four text colors, any size, and true black for reading in the dark." },
   { set: "iPhone 6.9-inch", id: "08", name: "full-text", tone: "slate", eyebrow: "Full text",
     headline: "The whole page,\none t{a}p away.", subtitle: "See where you are in the text, then tap any word to continue from there." },
 
-  // The iPad shots that show the reader. 02, 03, and 05 predate this tool.
+  { set: "iPhone 6.9-inch", id: "09", name: "paste", tone: "rust", eyebrow: "Paste anything",
+    headline: "Paste it.\nR{e}ad it.", subtitle: "Articles, essays, and notes, with the word count and reading time up front." },
+
+  // The iPad set.
   { set: "iPad 13-inch", id: "01", name: "one-word", tone: "inkBlue", eyebrow: "Speed reading",
     headline: "One w{o}rd\nat a time.", subtitle: "Each word lands in the same spot, so your eyes can stay still." },
+  { set: "iPad 13-inch", id: "02", name: "library", tone: "wine", eyebrow: "Your library",
+    headline: "Every book,\nbeautifully b{o}und.", subtitle: "Import EPUB, PDF, or text files. Continue Reading picks up at your exact word." },
+  { set: "iPad 13-inch", id: "03", name: "chapters", tone: "plum", eyebrow: "Chapters",
+    headline: "Every chapter,\nat a gl{a}nce.", subtitle: "See how long each chapter takes, and pick up right where you stopped." },
   { set: "iPad 13-inch", id: "04", name: "while-reading", tone: "tobacco", eyebrow: "While reading",
     headline: "Never lose\nthe th{r}ead.", subtitle: "Show the words on either side, and any quote or parenthesis you're inside." },
+  { set: "iPad 13-inch", id: "05", name: "make-it-yours", tone: "indigo", eyebrow: "Make it yours",
+    headline: "Your words,\nyour w{a}y.", subtitle: "Seven typefaces, four text colors, any size, and true black for reading in the dark." },
   { set: "iPad 13-inch", id: "06", name: "full-text", tone: "slate", eyebrow: "Full text",
     headline: "The whole page,\none t{a}p away.", subtitle: "See where you are in the text, then tap any word to continue from there." },
 
