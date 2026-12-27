@@ -5,6 +5,10 @@ import SwiftUI
 /// puts it in the library the next time it's open.
 struct ShareView: View {
     @Bindable var model: ShareModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @FocusState private var titleIsFocused: Bool
+    #endif
 
     var body: some View {
         container
@@ -41,16 +45,7 @@ struct ShareView: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { StrobeTheme.background.ignoresSafeArea() }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if model.phase == .ready {
-                        wordCountLabel
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(.bar)
-                    }
-                }
+                .background { ShareLight() }
                 .navigationTitle("Add to Strobe")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -67,14 +62,9 @@ struct ShareView: View {
             Text("Add to Strobe")
                 .font(.headline)
                 .padding(.vertical, 12)
-            Divider()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
             HStack(spacing: 12) {
-                if model.phase == .ready {
-                    wordCountLabel
-                }
                 Spacer(minLength: 0)
                 cancelButton
                 addButton
@@ -83,7 +73,7 @@ struct ShareView: View {
             .padding(16)
         }
         .frame(width: 480, height: 440)
-        .background(StrobeTheme.background)
+        .background { ShareLight() }
         #endif
     }
 
@@ -92,78 +82,107 @@ struct ShareView: View {
         switch model.phase {
         case .loading:
             ProgressView("Finding the text\u{2026}")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Self.quietText)
         case .ready:
             preview
         case .nothingToRead:
             ContentUnavailableView {
-                Label("No Text Found", systemImage: "doc.text.magnifyingglass")
-            } description: {
-                Text("Strobe couldn\u{2019}t find anything to read in what you shared. For a web page, try sharing it from Safari.")
+                Label {
+                    Text("No Text Found")
+                        .displayType(26, relativeTo: .title)
+                } icon: {
+                    Image(systemName: "doc.text.magnifyingglass")
+                }
             }
         case .added:
             addedConfirmation
+                .transition(confirmationTransition)
         }
     }
 
+    /// The title, its length, and the opening lines scroll as one page, so
+    /// large type or a short screen never squeezes the text out.
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TextField("Title", text: $model.title)
-                .font(StrobeTheme.displayFont(size: 24, relativeTo: .title2))
-                .textFieldStyle(.plain)
-                #if os(iOS)
-                .submitLabel(.done)
-                #endif
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                titleField
 
-            if let sourceName = model.sourceName {
-                Text(sourceName)
-                    .font(StrobeTheme.metadataFont)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
-            }
+                VStack(alignment: .leading, spacing: 3) {
+                    if let sourceName = model.sourceName {
+                        Text(sourceName)
+                            .lineLimit(1)
+                    }
+                    // Matches the count New Text shows under its editor.
+                    Text(wordCountText)
+                        .monospacedDigit()
+                }
+                .font(StrobeTheme.metadataFont)
+                .foregroundStyle(Self.quietText)
+                .padding(.top, 8)
 
-            Divider()
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-
-            ScrollView {
                 Text(model.excerpt)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.system(.body, design: .serif))
+                    .lineSpacing(5)
+                    .foregroundStyle(.white.opacity(0.8))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
+                    .padding(.top, 24)
             }
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder
+    private var titleField: some View {
+        #if os(iOS)
+        // Headlines run long, so the field wraps. Return types a line break
+        // in a field that wraps; here it finishes editing, as Done says.
+        TextField("Title", text: $model.title, axis: .vertical)
+            .displayType(30, relativeTo: .title)
+            .textFieldStyle(.plain)
+            .submitLabel(.done)
+            .focused($titleIsFocused)
+            .onChange(of: model.title) { old, title in
+                guard title.contains(where: \.isNewline) else { return }
+                // Return can land inside a word, so the title goes back to
+                // what it was. Pasted lines are joined.
+                let isReturn = title.filter { !$0.isNewline } == old
+                model.title = isReturn ? old : title.split(whereSeparator: \.isNewline).joined(separator: " ")
+                titleIsFocused = false
+            }
+        #else
+        TextField("Title", text: $model.title)
+            .displayType(28, relativeTo: .title)
+            .textFieldStyle(.plain)
+        #endif
+    }
+
+    private var confirmationTransition: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity)
     }
 
     private var addedConfirmation: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 16) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 44))
+                .font(.system(size: 60))
                 .symbolRenderingMode(.hierarchical)
                 .accessibilityHidden(true)
             Text("Added to Library")
-                .font(.headline)
-            Text("Open Strobe to start reading.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .displayType(28, relativeTo: .title)
+                .multilineTextAlignment(.center)
         }
+        .padding(.horizontal, 24)
         .accessibilityElement(children: .combine)
     }
 
-    // Matches the count New Text shows under its editor.
-    private var wordCountLabel: some View {
-        Text(wordCountText)
-            .font(StrobeTheme.metadataFont)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .lineLimit(1)
-    }
+    /// Supporting text. `.secondary` is too faint where the light is
+    /// brightest.
+    private static let quietText = Color.white.opacity(0.72)
 
     private var wordCountText: String {
         let count = model.wordCount
@@ -196,5 +215,40 @@ struct ShareView: View {
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canAdd)
         }
+    }
+}
+
+/// Strobe's own light over its near-black canvas, as the app's sheets have
+/// it. The extension doesn't compile the app's `AmbientBackdrop`.
+private struct ShareLight: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The light an ember throws: the app's `CoverTone.ember.glow`.
+    private static let glow = Color(hex: "66150F")
+
+    var body: some View {
+        let strength = contrast == .increased ? 0.5 : 1.0
+
+        ZStack(alignment: .top) {
+            StrobeTheme.background
+            GeometryReader { geo in
+                EllipticalGradient(
+                    stops: [
+                        .init(color: Self.glow.opacity(strength), location: 0),
+                        .init(color: Self.glow.opacity(strength * 0.72), location: 0.3),
+                        .init(color: Self.glow.opacity(strength * 0.3), location: 0.62),
+                        .init(color: Self.glow.opacity(strength * 0.08), location: 0.85),
+                        .init(color: Self.glow.opacity(0), location: 1),
+                    ],
+                    center: .top,
+                    startRadiusFraction: 0,
+                    endRadiusFraction: 1
+                )
+                .frame(height: geo.size.height * 0.66)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -47,6 +47,9 @@ struct SettingsSliderRow<Title: View>: View {
                     HapticManager.shared.selectionTick()
                 }
             }
+            // Neutral, as the reader's speed slider is: the accent marks
+            // reading.
+            .tint(.white)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityValue(accessibilityValue)
         }
@@ -142,9 +145,24 @@ private func sliderBinding(_ value: Binding<Int>) -> Binding<Double> {
 
 // MARK: - Reading
 
-/// The word "Strobe" as the reader draws it, in the current font, size,
-/// color, and background, so appearance changes show as they're made. It
-/// pops in once when Pop Words In turns on, at the default speed's pace.
+/// The preview at the head of a page of appearance settings, filling its row
+/// on iOS.
+struct ReaderPreviewSection: View {
+    var body: some View {
+        Section {
+            ReaderPreview()
+                #if os(iOS)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                #endif
+        }
+    }
+}
+
+/// The word "Strobe" on a stage of its own as the reader draws it, in the
+/// current font, size, color, and background, so appearance changes show as
+/// they're made. It pops in once when Pop Words In turns on, at the default
+/// speed's pace.
 struct ReaderPreview: View {
     @AppStorage(ReaderSettings.Keys.defaultWPM) private var defaultWPM: Int = ReaderSettings.Defaults.defaultWPM
     @AppStorage(ReaderSettings.Keys.fontSize) private var fontSize: Int = ReaderSettings.Defaults.fontSize
@@ -152,8 +170,24 @@ struct ReaderPreview: View {
     @AppStorage(ContextWords.Sides.storageKey) private var contextWordsSides = ContextWords.Sides.defaultValue.rawValue
     @AppStorage(ReaderSettings.Keys.wordPopEnabled) private var wordPopEnabled: Bool = ReaderSettings.Defaults.wordPopEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Counts the times Pop Words In turned on, so each one pops the word.
     @State private var popCount = 0
+
+    /// Room for the largest text size, so the controls below hold still
+    /// while its slider moves; less on a landscape iPhone.
+    private var stageHeight: CGFloat {
+        verticalSizeClass == .compact ? 172 : 216
+    }
+
+    private static let shape: RoundedRectangle = {
+        #if os(iOS)
+        RoundedRectangle(cornerRadius: 28, style: .continuous)
+        #else
+        // Set inside the system's row, whose corners are tighter.
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        #endif
+    }()
 
     var body: some View {
         WordView(
@@ -172,8 +206,20 @@ struct ReaderPreview: View {
             if isOn { popCount += 1 }
         }
         .frame(maxWidth: .infinity)
+        .frame(height: stageHeight)
         .background { ReaderBackdrop() }
-        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .clipShape(Self.shape)
+        .overlay {
+            // An edge that catches the light from above, as a card's does.
+            Self.shape.strokeBorder(
+                LinearGradient(
+                    colors: [.white.opacity(0.2), .white.opacity(0.06)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview")
         .accessibilityValue("Strobe, \(fontSize) points")
@@ -258,6 +304,17 @@ struct ReadingAppearanceSection: View {
                 step: 2
             )
 
+            #if os(iOS)
+            NavigationLink {
+                FontPage()
+            } label: {
+                let font = ReaderFont.resolve(readerFontSelection)
+                LabeledContent("Font") {
+                    Text(font.displayName)
+                        .font(font.regularFont(size: 17))
+                }
+            }
+            #else
             Picker("Font", selection: $readerFontSelection) {
                 ForEach(ReaderFont.allCases) { font in
                     Text(font.displayName)
@@ -265,8 +322,7 @@ struct ReadingAppearanceSection: View {
                         .tag(font.rawValue)
                 }
             }
-            #if os(iOS)
-            .pickerStyle(.navigationLink)
+            .tint(.primary)
             #endif
 
             ToneRow(
@@ -277,14 +333,10 @@ struct ReadingAppearanceSection: View {
 
             HighlightColorRow(
                 selection: $readerHighlightColorSelection,
-                font: ReaderFont.resolve(readerFontSelection),
                 tone: ReaderTextTone.resolve(readerTextToneSelection)
             )
 
-            Toggle(isOn: $trueBlackBackgroundEnabled) {
-                Text("True Black Background")
-                Text("Pure black behind the words, for reading in the dark")
-            }
+            Toggle("True Black Background", isOn: $trueBlackBackgroundEnabled)
 
             // Reduce Motion holds it off without changing the stored choice,
             // which comes back when Reduce Motion is turned off.
@@ -293,18 +345,47 @@ struct ReadingAppearanceSection: View {
                 set: { wordPopEnabled = $0 }
             )) {
                 Text("Pop Words In")
-                Text(reduceMotion
-                     ? "Off because Reduce Motion is turned on in Accessibility settings"
-                     : "Each word springs in as it appears, like video captions")
+                if reduceMotion {
+                    Text("Off because Reduce Motion is turned on in Accessibility settings")
+                }
             }
             .disabled(reduceMotion)
         } header: {
             Text("Reading")
-        } footer: {
-            Text("Speed applies to documents you add from now on. Each document remembers its own speed.")
         }
     }
 }
+
+#if os(iOS)
+/// The reader's fonts, each name set in its own face under the preview, which
+/// shows the chosen one.
+private struct FontPage: View {
+    @AppStorage(ReaderFont.storageKey) private var readerFontSelection = ReaderFont.defaultValue.rawValue
+
+    var body: some View {
+        Form {
+            ReaderPreviewSection()
+            Section {
+                ForEach(ReaderFont.allCases) { font in
+                    SettingsChoiceRow(isSelected: ReaderFont.resolve(readerFontSelection) == font) {
+                        guard readerFontSelection != font.rawValue else { return }
+                        readerFontSelection = font.rawValue
+                        HapticManager.shared.selectionTick()
+                    } content: {
+                        Text(font.displayName)
+                            .font(font.regularFont(size: 24, relativeTo: .title2))
+                            .padding(.vertical, 6)
+                    }
+                }
+            }
+            .settingsRows()
+        }
+        .settingsForm()
+        .navigationTitle("Font")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 
 /// The text color choices, each drawn the way the reader draws a word: the
 /// name in the tone's color on the reader background, with the anchor
@@ -313,87 +394,148 @@ private struct ToneRow: View {
     @Binding var selection: String
     let font: ReaderFont
     let highlight: ReaderHighlightColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// All four side by side, or two by two where the names are set too
+    /// large for that.
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(.flexible(), spacing: 8),
+            count: dynamicTypeSize.isAccessibilitySize ? 2 : 4
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Text Color")
-            HStack(spacing: 8) {
+            LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(ReaderTextTone.allCases) { tone in
-                    ReaderSwatch(
-                        sample: ReaderSwatch.makeSample(tone.displayName, font: font, tone: tone, highlight: highlight),
+                    ToneSwatch(
+                        sample: ToneSwatch.makeSample(tone.displayName, font: font, tone: tone, highlight: highlight),
                         name: tone.displayName,
                         isSelected: selection == tone.rawValue
                     ) {
+                        guard selection != tone.rawValue else { return }
                         selection = tone.rawValue
+                        HapticManager.shared.selectionTick()
                     }
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
 
-/// The highlight color choices, each drawn on the current text color: the
-/// name in the tone's color on the reader background, with the anchor
-/// letter in that highlight color as tuned for the tone.
+/// The highlight color choices, as dabs of paint in the shade each takes on
+/// the current text color, under the name of the chosen one.
 private struct HighlightColorRow: View {
     @Binding var selection: String
-    let font: ReaderFont
     let tone: ReaderTextTone
 
-    /// One column per text color swatch, so the two rows of swatches line up.
-    private static let columns = Array(
-        repeating: GridItem(.flexible(), spacing: 8),
-        count: ReaderTextTone.allCases.count
-    )
+    private static let foldedColumns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 4)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Highlight Color")
-            LazyVGrid(columns: Self.columns, spacing: 8) {
-                ForEach(ReaderHighlightColor.allCases) { highlight in
-                    ReaderSwatch(
-                        sample: ReaderSwatch.makeSample(highlight.displayName, font: font, tone: tone, highlight: highlight),
-                        name: highlight.displayName,
-                        isSelected: selection == highlight.rawValue
-                    ) {
-                        selection = highlight.rawValue
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Highlight Color")
+                Spacer(minLength: 12)
+                Text(ReaderHighlightColor.resolve(selection).displayName)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+
+            // One line, or two where the row is too narrow for it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    swatches
+                }
+                LazyVGrid(columns: Self.foldedColumns, spacing: 4) {
+                    swatches
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    private var swatches: some View {
+        ForEach(ReaderHighlightColor.allCases) { highlight in
+            HighlightSwatch(
+                color: tone.anchorColor(for: highlight),
+                name: highlight.displayName,
+                isSelected: selection == highlight.rawValue
+            ) {
+                guard selection != highlight.rawValue else { return }
+                selection = highlight.rawValue
+                HapticManager.shared.selectionTick()
+            }
+        }
     }
 }
 
-/// A reader color choice: a sample word on the reader background, outlined
-/// in the accent while selected.
-private struct ReaderSwatch: View {
+/// A highlight color choice: a dab of the color, ringed in white while
+/// selected.
+private struct HighlightSwatch: View {
+    let color: Color
+    let name: String
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .frame(width: 32, height: 32)
+                .frame(width: 42, height: 42)
+                .overlay {
+                    Circle()
+                        .strokeBorder(.white, lineWidth: 2)
+                        .scaleEffect(isSelected || reduceMotion ? 1 : 0.76)
+                        .opacity(isSelected ? 1 : 0)
+                }
+                .animation(
+                    reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7),
+                    value: isSelected
+                )
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(.rect)
+        }
+        // Each swatch keeps its own tap target inside the form row.
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// A text color choice: a sample word on the reader background, outlined in
+/// white while selected.
+private struct ToneSwatch: View {
     let sample: AttributedString
     let name: String
     let isSelected: Bool
     let action: () -> Void
 
+    private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+
     var body: some View {
         Button(action: action) {
             Text(sample)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 12)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 72)
                 .background { ReaderBackdrop() }
-                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .clipShape(Self.shape)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    Self.shape
                         .strokeBorder(
-                            isSelected ? StrobeTheme.accent : Color.white.opacity(0.14),
+                            Color.white.opacity(isSelected ? 1 : 0.14),
                             lineWidth: isSelected ? 2 : 0.5
                         )
                 }
-                .contentShape(.rect(cornerRadius: 10))
+                .contentShape(Self.shape)
         }
         // Each swatch keeps its own tap target inside the form row.
         .buttonStyle(.plain)
@@ -410,14 +552,14 @@ private struct ReaderSwatch: View {
         highlight: ReaderHighlightColor
     ) -> AttributedString {
         var sample = AttributedString(text)
-        sample.font = font.regularFont(size: 15)
+        sample.font = font.regularFont(size: 20)
         sample.foregroundColor = tone.textColor
 
         let anchorOffset = WordView.orpLetterPosition(letterCount: text.count)
         let anchorStart = sample.index(sample.startIndex, offsetByCharacters: anchorOffset)
         let anchorEnd = sample.index(anchorStart, offsetByCharacters: 1)
         sample[anchorStart..<anchorEnd].foregroundColor = tone.anchorColor(for: highlight)
-        sample[anchorStart..<anchorEnd].font = font.boldFont(size: 15)
+        sample[anchorStart..<anchorEnd].font = font.boldFont(size: 20)
         return sample
     }
 }
@@ -443,23 +585,7 @@ struct ReadingControlsSection: View {
             Toggle("Keep Screen Awake", isOn: $keepScreenAwakeEnabled)
         } header: {
             Text("Controls")
-        } footer: {
-            Text(footer)
         }
-    }
-
-    private var footer: String {
-        #if os(iOS)
-        guard holdToReadEnabled else {
-            return "Tap the screen to start reading and tap again to pause."
-        }
-        let hold = holdSpeedAdjustEnabled
-            ? "Hold the screen to read and let go to pause. While holding, drag up or down to change speed."
-            : "Hold the screen to read and let go to pause."
-        return hold + " To read hands-free, tap with two fingers; reading goes on until you tap again."
-        #else
-        return "While reading, click and drag up or down to change speed."
-        #endif
     }
 }
 
@@ -505,14 +631,8 @@ struct WhileReadingSections: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $readingHeaderTitleEnabled) {
-                Text("Document Title")
-                Text("Faintly at the top while words play")
-            }
-            Toggle(isOn: $readingHeaderChapterEnabled) {
-                Text("Current Chapter")
-                Text("Faintly at the top while words play")
-            }
+            Toggle("Document Title", isOn: $readingHeaderTitleEnabled)
+            Toggle("Current Chapter", isOn: $readingHeaderChapterEnabled)
         } header: {
             Text("Top of the Screen")
         }
@@ -547,10 +667,7 @@ struct WhileReadingSections: View {
         }
 
         Section {
-            Toggle(isOn: $contextWordsEnabled.animation()) {
-                Text("Previous and Next Words")
-                Text("Beside the word, readable while paused")
-            }
+            Toggle("Previous and Next Words", isOn: $contextWordsEnabled.animation())
             if contextWordsEnabled {
                 ContextWordsPreview()
                 Picker("Show", selection: $contextWordsSides) {
@@ -571,10 +688,7 @@ struct WhileReadingSections: View {
                     Text("Opacity While Playing")
                 }
             }
-            Toggle(isOn: $enclosingMarksEnabled.animation()) {
-                Text("Open Quotes and Parentheses")
-                Text("Above the word until they close")
-            }
+            Toggle("Open Quotes and Parentheses", isOn: $enclosingMarksEnabled.animation())
             if enclosingMarksEnabled {
                 EnclosingMarksPreview()
                 SettingsSliderRow(
@@ -600,10 +714,6 @@ struct WhileReadingSections: View {
             }
         } header: {
             Text("Around the Word")
-        } footer: {
-            if enclosingMarksEnabled {
-                Text("Large marks shrink where there isn't room for them above the word.")
-            }
         }
     }
 }
@@ -622,14 +732,9 @@ struct ImportSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: textCleaningEnabled) {
-                Text("Clean Up Text")
-                Text("Removes page numbers, headers, footers, and common boilerplate")
-            }
+            Toggle("Clean Up Text", isOn: textCleaningEnabled)
         } header: {
             Text("Importing")
-        } footer: {
-            Text("Applies to new imports. Documents already in your library don't change.")
         }
     }
 }
@@ -699,12 +804,14 @@ struct ExternalLinkRow: View {
     var body: some View {
         Link(destination: url) {
             HStack {
+                // The colors themselves: on macOS the `.primary` style inside a
+                // link is the link's own blue.
                 Text(title)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Spacer()
                 Image(systemName: "arrow.up.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
             }
         }
         .tint(.primary)

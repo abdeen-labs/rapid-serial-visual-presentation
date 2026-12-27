@@ -1,46 +1,63 @@
 import SwiftUI
 
-/// A quiet chapter break with its own type scale, independent of RSVP word size.
+/// A chapter break set as a title page, with its own type scale, independent
+/// of RSVP word size. The heading is centered where the word stands, with
+/// the label above and the rule below hung from it, so the eye doesn't move
+/// when the words come back.
 struct ChapterAnnouncementView: View {
     let title: String
     @AppStorage(ReaderTextTone.storageKey) private var readerTextToneSelection = ReaderTextTone.defaultValue.rawValue
     @AppStorage(ReaderHighlightColor.storageKey) private var readerHighlightColorSelection = ReaderHighlightColor.defaultValue.rawValue
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         let parts = titleParts
         let tone = ReaderTextTone.resolve(readerTextToneSelection)
         let highlight = ReaderHighlightColor.resolve(readerHighlightColorSelection)
 
-        VStack(spacing: 14) {
-            if let label = parts.label {
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .tracking(2)
-                    .textCase(.uppercase)
-                    .foregroundStyle(StrobeTheme.textSecondary)
-                    .lineLimit(2)
+        Text(parts.heading)
+            .displayType(headingSize(for: parts.heading), relativeTo: .largeTitle)
+            .foregroundStyle(tone.textColor)
+            .lineLimit(4)
+            .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
+            // Full width, so a short heading doesn't squeeze its label.
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                if let label = parts.label {
+                    Text(label)
+                        .displayType(18, relativeTo: .title3)
+                        .foregroundStyle(tone.textColor.opacity(tone.opacity(level: 0.75)))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .alignmentGuide(.top) { $0[.bottom] + 12 }
+                }
             }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(tone.anchorColor(for: highlight))
+                    .frame(width: 56, height: 1.5)
+                    .alignmentGuide(.bottom) { $0[.top] - 20 }
+            }
+            .multilineTextAlignment(.center)
+            // Past this size a word no longer fits a phone's line.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(maxWidth: horizontalSizeClass == .regular ? 620 : 460)
+            .padding(.horizontal, 24)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
+    }
 
-            Text(parts.heading)
-                .font(ReaderFont.fraunces.regularFont(size: 34, relativeTo: .title))
-                .foregroundStyle(tone.textColor.opacity(0.94))
-                .lineSpacing(4)
-                .lineLimit(4)
-                .minimumScaleFactor(0.75)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Capsule()
-                .fill(tone.anchorColor(for: highlight).opacity(0.8))
-                .frame(width: 24, height: 2)
-                .padding(.top, 8)
-                .accessibilityHidden(true)
+    /// Smaller for a long title, and for one with a long word, which would
+    /// break in the middle on a phone.
+    private func headingSize(for heading: String) -> CGFloat {
+        let longestWord = heading.split(whereSeparator: \.isWhitespace).map(\.count).max() ?? 0
+        let isLong = longestWord > 12 || heading.count > 48
+        if horizontalSizeClass == .regular {
+            return isLong ? 42 : 52
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: 420)
-        .padding(.horizontal, 32)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isHeader)
+        return isLong ? 30 : 38
     }
 
     /// Give explicit labels like "Chapter Twelve:" their own line. Leave

@@ -6,6 +6,10 @@ import SwiftData
 struct TextInputView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @AppStorage(ReaderSettings.Keys.defaultWPM) private var defaultWPM: Int = ReaderSettings.Defaults.defaultWPM
 
     @State private var title: String = ""
@@ -85,12 +89,12 @@ struct TextInputView: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: 0) {
             TextField("Title", text: $title)
-                .font(StrobeTheme.displayFont(size: 26, relativeTo: .title2))
+                .displayType(isShort ? 24 : 36, relativeTo: .largeTitle)
                 .textFieldStyle(.plain)
                 .disabled(isSaving)
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 10)
+                .padding(.horizontal, Self.margin)
+                .padding(.top, titleTopPadding)
+                .padding(.bottom, 6)
                 #if os(iOS)
                 .submitLabel(.next)
                 #endif
@@ -98,31 +102,32 @@ struct TextInputView: View {
                     editorFocused = true
                 }
 
-            Divider()
-                .padding(.horizontal, 20)
-
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $inputText)
                     // Locked during save: the save uses a snapshot of the
                     // text, so edits made mid-save would be silently lost
                     // when the sheet dismisses.
                     .disabled(isSaving)
-                    .font(.body)
+                    .font(Self.textFont)
+                    .lineSpacing(Self.lineSpacing)
                     .scrollContentBackground(.hidden)
                     .focused($editorFocused)
-                    .padding(.horizontal, 15)
+                    .mask { editorMask }
+                    // The text view insets its lines by 5 points itself.
+                    .padding(.horizontal, Self.margin - 5)
                     .padding(.vertical, 8)
                     .accessibilityLabel("Text")
 
                 if inputText.isEmpty {
                     emptyEditorPrompt
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Self.margin)
                         .padding(.top, Self.promptTopInset)
                 }
             }
             .frame(maxHeight: .infinity)
         }
-        .background { StrobeTheme.background.ignoresSafeArea() }
+        .constrainedAndCentered(maxWidth: Self.columnWidth)
+        .background { AmbientBackdrop(tone: .ember, strength: 0.45) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer
         }
@@ -130,6 +135,39 @@ struct TextInputView: View {
             toolbarContent
         }
     }
+
+    /// The page's side margins, and its widest column.
+    private static let margin: CGFloat = 24
+    private static let columnWidth: CGFloat = 720
+
+    private var titleTopPadding: CGFloat {
+        #if os(macOS)
+        28
+        #else
+        isShort ? 4 : 12
+        #endif
+    }
+
+    /// A landscape iPhone, where the keyboard leaves the text only a few
+    /// lines, so what's around it takes less room.
+    private var isShort: Bool {
+        #if os(iOS)
+        verticalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    /// Text set to be read over: a step up from macOS's 13-point body, with
+    /// open lines.
+    private static var textFont: Font {
+        #if os(macOS)
+        .title3
+        #else
+        .body
+        #endif
+    }
+    private static let lineSpacing: CGFloat = 5
 
     /// Lines the prompt up with the editor's first line of text, which the
     /// platform text views inset by different amounts.
@@ -144,8 +182,9 @@ struct TextInputView: View {
     private var emptyEditorPrompt: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Type or paste the text you want to read.")
-                .font(.body)
-                .foregroundStyle(.tertiary)
+                .font(Self.textFont)
+                .lineSpacing(Self.lineSpacing)
+                .foregroundStyle(.secondary)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
@@ -156,21 +195,34 @@ struct TextInputView: View {
             }
             .buttonBorderShape(.capsule)
             .labelStyle(.titleAndIcon)
+            // Neutral: red is for the one primary action, Add.
+            .tint(Color(white: 0.24))
             .disabled(isSaving)
         }
     }
 
     private var footer: some View {
-        HStack {
-            Text(wordCountLabel)
-                .font(StrobeTheme.metadataFont)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            Spacer()
+        Text(wordCountLabel)
+            .font(StrobeTheme.metadataFont)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .identity : .numericText())
+            .animation(reduceMotion ? nil : .snappy, value: approximateWordCount)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Self.margin)
+            .padding(.top, isShort ? 8 : 22)
+            .padding(.bottom, isShort ? 6 : 12)
+            .constrainedAndCentered(maxWidth: Self.columnWidth)
+    }
+
+    /// Fades the text out at the editor's foot, where it scrolls away above
+    /// the word count.
+    private var editorMask: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 20)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.bar)
     }
 
     private var wordCountLabel: String {

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// What's new in Strobe: the releases from ``WhatsNew``, newest first, in
-/// rows like the welcome's. Shown once after an update, and from Settings.
-/// Closing it marks the running version seen.
+/// What's new in Strobe: a fan of books, then the releases from
+/// ``WhatsNew``, newest first, in rows like the welcome's. Shown once after
+/// an update, and from Settings. Closing it marks the running version seen.
 struct WhatsNewView: View {
     /// Newest first. The headline names the first; any older ones follow
     /// under their own version.
@@ -11,48 +11,20 @@ struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 60))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.primary)
-                        .padding(.top, 40)
-                        .accessibilityHidden(true)
+        WelcomePage {
+            CoverFan()
+                .padding(.top, 40)
 
-                    Text(headline)
-                        .font(StrobeTheme.displayFont(size: 34, relativeTo: .largeTitle))
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 20)
-                        .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                title
+                    .padding(.top, 28)
 
-                    ForEach(releases) { release in
-                        VStack(alignment: .leading, spacing: 24) {
-                            if release.id != releases.first?.id {
-                                Text("Strobe \(release.version)")
-                                    .font(.title3.weight(.semibold))
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            ForEach(release.items, id: \.self) { item in
-                                WelcomeFeatureRow(feature: WelcomeFeature(
-                                    symbol: item.symbol,
-                                    title: item.title,
-                                    detail: item.detail
-                                ))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 36)
-                    }
+                ForEach(releases) { release in
+                    releaseSection(release)
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
             }
-            .scrollBounceBehavior(.basedOnSize)
-
+            .welcomeColumn()
+        } actions: {
             Button {
                 markSeen()
                 dismiss()
@@ -65,16 +37,43 @@ struct WhatsNewView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            .frame(maxWidth: 464)
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
         }
-        .background { StrobeTheme.background.ignoresSafeArea() }
         .onDisappear {
             // Closed any other way, it still counts as seen.
             markSeen()
         }
+    }
+
+    /// The headline, set in two sizes and read as one.
+    private var title: some View {
+        VStack(spacing: 6) {
+            WelcomeHeadline(text: "What\u{2019}s New", size: 52)
+            if let newest = releases.first {
+                Text("Strobe \(newest.version)")
+                    .font(.title3.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(headline)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func releaseSection(_ release: WhatsNew.Release) -> some View {
+        let isNewest = release.id == releases.first?.id
+        return VStack(alignment: .leading, spacing: 8) {
+            if !isNewest {
+                Text("Strobe \(release.version)")
+                    .displayType(28, relativeTo: .title)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            WelcomeFeatureList(features: release.items.map { item in
+                WelcomeFeature(symbol: item.symbol, title: item.title, detail: item.detail)
+            })
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, isNewest ? 20 : 36)
     }
 
     private var headline: String {
@@ -84,6 +83,58 @@ struct WhatsNewView: View {
 
     private func markSeen() {
         lastSeenVersion = WhatsNew.lastSeen(afterShowing: WhatsNew.appVersion, over: lastSeenVersion)
+    }
+}
+
+/// Five generated covers held like a hand of cards, which opens as the page
+/// appears. The books are no one's: only their cloth and foil show.
+private struct CoverFan: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOpen = false
+
+    /// Left to right. The IDs are picked for their covers, each a different
+    /// tone and pattern.
+    private static let books: [UUID] = [
+        book(7, 4), // forest, arches
+        book(3, 3), // plum, halftone
+        book(2, 34), // ink blue, sunburst
+        book(1, 0), // tobacco, ripples
+        book(2, 2), // deep teal, ridgeline
+    ]
+
+    private static func book(_ first: UInt8, _ last: UInt8) -> UUID {
+        UUID(uuid: (first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last))
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ForEach(Self.books.indices, id: \.self) { index in
+                cover(at: index)
+            }
+        }
+        .frame(height: 182, alignment: .top)
+        // The fan is a picture, the same whichever way the interface reads.
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.78).delay(0.2)) {
+                isOpen = true
+            }
+        }
+    }
+
+    private func cover(at index: Int) -> some View {
+        let id = Self.books[index]
+        // How far from the middle book, from -2 to 2.
+        let place = Double(index - Self.books.count / 2)
+        let spread = isOpen || reduceMotion ? 1 : 0.12
+        return DocumentCover(id: id, title: "", kind: .epub, showsText: false)
+            .frame(width: 100, height: 150)
+            .coverShadow(tone: CoverTone.tone(for: id), radius: 10)
+            .rotationEffect(.degrees(place * 9 * spread), anchor: .bottom)
+            .offset(x: place * 34 * spread, y: place * place * 4 * spread)
+            // The middle book lies on top.
+            .zIndex(-abs(place))
     }
 }
 

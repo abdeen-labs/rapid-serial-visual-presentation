@@ -10,16 +10,9 @@ struct ReadAloudSettingsSections: View {
     @State private var confirmsRemoval = false
     private let model = KokoroVoiceModel.shared
 
-    private static let speedCap = Int(ReaderSettings.readAloudWPMRange.upperBound)
-
     var body: some View {
         Section {
-            Toggle(isOn: $readAloudEnabled) {
-                Text("Read Aloud")
-                Text("A voice reads the words as they show")
-            }
-        } footer: {
-            Text("Speed is capped at \(Self.speedCap) wpm while reading aloud. For now, only documents in English are read aloud.")
+            Toggle("Read Aloud", isOn: $readAloudEnabled)
         }
 
         Section {
@@ -107,14 +100,19 @@ struct ReadAloudSettingsSections: View {
 
     /// The chosen voice, as one the catalog offers: a name stored from
     /// before shows as the voice that reads for it.
-    private var voice: Binding<String> {
-        Binding(
-            get: { KokoroVoices.chosen(readAloudVoice).id },
-            set: { readAloudVoice = $0 }
-        )
-    }
-
     private var voicePicker: some View {
+        #if os(iOS)
+        NavigationLink {
+            SettingsPage(title: "Voice") {
+                VoiceChoices()
+            }
+        } label: {
+            LabeledContent("Voice", value: KokoroVoices.chosen(readAloudVoice).name)
+        }
+        .onChange(of: readAloudVoice) {
+            sampler.stop()
+        }
+        #else
         Picker("Voice", selection: voice) {
             ForEach(KokoroVoices.groups) { group in
                 Section(Self.title(for: group.accent)) {
@@ -125,15 +123,22 @@ struct ReadAloudSettingsSections: View {
                 }
             }
         }
-        #if os(iOS)
-        .pickerStyle(.navigationLink)
-        #endif
         .onChange(of: readAloudVoice) {
             sampler.stop()
         }
+        #endif
     }
 
-    private static func title(for accent: KokoroVoices.Accent) -> String {
+    #if os(macOS)
+    private var voice: Binding<String> {
+        Binding(
+            get: { KokoroVoices.chosen(readAloudVoice).id },
+            set: { readAloudVoice = $0 }
+        )
+    }
+    #endif
+
+    fileprivate static func title(for accent: KokoroVoices.Accent) -> String {
         switch accent {
         case .american: "American English"
         case .british: "British English"
@@ -141,7 +146,7 @@ struct ReadAloudSettingsSections: View {
     }
 
     /// The voice's name, then whose voice it is.
-    private static func label(for voice: KokoroVoices.Voice) -> Text {
+    fileprivate static func label(for voice: KokoroVoices.Voice) -> Text {
         let gender = switch voice.gender {
         case .female: "Female"
         case .male: "Male"
@@ -182,21 +187,17 @@ struct ReadAloudSettingsSections: View {
         }
     }
 
+    /// What the download costs, or why the sample didn't play.
     private var voiceFooter: String? {
         let size = Self.formatted(KokoroVoiceModel.downloadSize)
         switch model.state {
         case .notInstalled:
-            return "Reads with a natural voice that runs on this device. It downloads once, about \(size)."
+            return "About \(size). English documents only."
         case .downloading:
-            return "The voice downloads once, about \(size), and runs on this device."
-        case .preparing:
-            return "Getting the voice ready for this device. The first time takes a little while."
+            return "About \(size)."
         case .installed, .ready:
-            if let failure = sampler.failure {
-                return "The sample couldn't play. \(failure)"
-            }
-            return "The voice runs on this device, so what you read stays on it."
-        case .failed:
+            return sampler.failure.map { "The sample couldn't play. \($0)" }
+        case .preparing, .failed:
             return nil
         }
     }
@@ -225,6 +226,29 @@ struct ReadAloudSettingsSections: View {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
 }
+
+#if os(iOS)
+/// The voices offered, by accent. Choosing one goes back.
+private struct VoiceChoices: View {
+    @AppStorage(ReaderSettings.Keys.readAloudVoice) private var readAloudVoice: String = ReaderSettings.Defaults.readAloudVoice
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ForEach(KokoroVoices.groups) { group in
+            Section(ReadAloudSettingsSections.title(for: group.accent)) {
+                ForEach(group.voices) { voice in
+                    SettingsChoiceRow(isSelected: KokoroVoices.chosen(readAloudVoice).id == voice.id) {
+                        readAloudVoice = voice.id
+                        dismiss()
+                    } content: {
+                        ReadAloudSettingsSections.label(for: voice)
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// Plays a short line in a voice, for choosing one: rendered by the model
 /// and played the way reading aloud plays its words.

@@ -123,12 +123,16 @@ struct ChapterNavigationView: View {
         let activeIndex = currentChapterIndex
         let totalWordCount = engine.words.count
         let furthest = max(furthestWordIndex, engine.furthestPlayedIndex)
+        let numbering = ChapterNumbering(chapters)
 
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("Chapters")
-                .font(.headline)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                .displayType(26, relativeTo: .title)
+                .foregroundStyle(.primary)
+                // Lines up with the rows' text.
+                .padding(.horizontal, 10 + ChapterRow.inset)
+                .padding(.top, 28)
+                .padding(.bottom, 10)
                 .accessibilityAddTraits(.isHeader)
 
             ScrollViewReader { proxy in
@@ -146,22 +150,25 @@ struct ChapterNavigationView: View {
                                 showChapterPicker = false
                                 jumpToChapter(i)
                             } label: {
-                                ChapterRow(title: chapter.title, minutes: minutes, state: state)
+                                ChapterRow(
+                                    title: chapter.title,
+                                    minutes: minutes,
+                                    state: state,
+                                    number: numbering.label(at: i)
+                                )
                             }
                             .buttonStyle(ChapterRowButtonStyle())
                             .accessibilityLabel(chapter.title)
                             .accessibilityValue(ChapterRow.accessibilityStatus(state: state, minutes: minutes))
+                            .chapterRowDivider(isShown: ChapterRow.showsDivider(
+                                below: i,
+                                currentIndex: activeIndex,
+                                count: chapters.count
+                            ))
                             .id(chapter.id)
-
-                            if i < chapters.count - 1 {
-                                Divider()
-                                    .padding(.leading, 16)
-                            }
                         }
                     }
-                    .background(StrobeTheme.elevatedSurface)
-                    .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 10)
                     .padding(.bottom, 16)
                 }
                 .onAppear {

@@ -17,8 +17,9 @@ import AppKit
 /// progress bar with the time left, between Reread and Look Up; both fade
 /// out while reading. With
 /// reading aloud on, a voice paces the words (``ReadAloudController``).
-/// Shows a completion card at the end. Persists reading state on disappear
-/// and scene phase changes.
+/// Shows a completion card at the end, lit in the book's color
+/// (``FinishedLight``). Persists reading state on disappear and scene phase
+/// changes.
 struct ReaderView: View {
     private let navFadeDuration: Double = 0.3
     private let playIntentDelay: TimeInterval = 0.12
@@ -81,6 +82,10 @@ struct ReaderView: View {
     @State private var wpmSliderValue: Double
     @State private var isAdjustingWPM = false
     @State private var showCompletion = false
+    /// The bars' heights, which the completion card fits itself between.
+    /// They change only with the layout, never as words play.
+    @State private var topBarHeight: CGFloat = 0
+    @State private var bottomBarHeight: CGFloat = 0
     /// Times reading for the Statistics sheet.
     @State private var sessionRecorder: ReadingSessionRecorder
     @State private var showChapterPicker = false
@@ -255,7 +260,11 @@ struct ReaderView: View {
             // Immersive Background
             ReaderBackdrop()
                 .ignoresSafeArea()
-            
+
+            // The book's light, only once it's finished. Words never play
+            // over it.
+            FinishedLight(document: document, isLit: showCompletion)
+
             // Gesture Layer
             Color.black.opacity(0.001)
                 .ignoresSafeArea()
@@ -275,11 +284,19 @@ struct ReaderView: View {
                     wordHeight: CGFloat(fontSize) * WordView.guideLineHeightRatio
                 ) {
                     topBar
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.size.height
+                        } action: { height in
+                            topBarHeight = height
+                        }
                         .readerStageRole(.topBar)
 
                     if showCompletion {
-                        completionView
-                            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                        completionView(in: CGSize(
+                            width: fold.pageWidth ?? geo.size.width,
+                            height: geo.size.height - topBarHeight - bottomBarHeight
+                        ))
+                            .transition(.opacity)
                             .readerStageRole(.betweenBars)
                     } else {
                         CurrentWordView(
@@ -340,6 +357,11 @@ struct ReaderView: View {
                         .opacity(engine.isPlaying ? 0.0 : 1.0)
                         .allowsHitTesting(!engine.isPlaying)
                         .animation(.easeInOut(duration: 0.2), value: engine.isPlaying)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.size.height
+                        } action: { height in
+                            bottomBarHeight = height
+                        }
                         .readerStageRole(.bottomBar)
                 }
                 .animation(.easeInOut(duration: 0.2), value: engine.isPlaying)
@@ -912,41 +934,45 @@ struct ReaderView: View {
     }
 
     private var navigationRow: some View {
-        HStack(spacing: 12) {
+        ReaderTitleRow() {
             ReaderGlassButton(systemImage: "chevron.left", accessibilityLabel: "Back") {
                 dismiss()
             }
 
             Text(document.title)
-                .font(StrobeTheme.displayFont(size: 17, relativeTo: .headline))
+                .displayType(17, relativeTo: .headline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: .infinity)
                 // The completion card shows the title itself.
                 .opacity(showCompletion ? 0 : 1)
                 .accessibilityAddTraits(.isHeader)
 
-            // Only where reading aloud is offered.
-            if KokoroVoiceModel.isOffered {
-                ReadAloudButton(controller: readAloud, isEnabled: readAloudEnabled) { tap in
-                    readAloudButtonTapped(tap)
+            // One piece of glass for the three, as a system bar groups its
+            // buttons, which also leaves the title more room.
+            HStack(spacing: 0) {
+                // Only where reading aloud is offered.
+                if KokoroVoiceModel.isOffered {
+                    ReadAloudButton(controller: readAloud, isEnabled: readAloudEnabled) { tap in
+                        readAloudButtonTapped(tap)
+                    }
+                }
+
+                ReaderGlassButton(systemImage: "text.alignleft", accessibilityLabel: "View Text", isGrouped: true) {
+                    showPassage = true
+                }
+                .accessibilityHint("Shows the full passage with your current word highlighted")
+
+                // On macOS, the standard Settings window.
+                ReaderGlassButton(systemImage: "gearshape", accessibilityLabel: "Settings", isGrouped: true) {
+                    #if os(iOS)
+                    showSettings = true
+                    #elseif os(macOS)
+                    openSettings()
+                    #endif
                 }
             }
-
-            ReaderGlassButton(systemImage: "text.alignleft", accessibilityLabel: "View Text") {
-                showPassage = true
-            }
-            .accessibilityHint("Shows the full passage with your current word highlighted")
-
-            // On macOS, the standard Settings window.
-            ReaderGlassButton(systemImage: "gearshape", accessibilityLabel: "Settings") {
-                #if os(iOS)
-                showSettings = true
-                #elseif os(macOS)
-                openSettings()
-                #endif
-            }
+            .readerGlass(in: Capsule())
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -1034,19 +1060,20 @@ struct ReaderView: View {
         return rows {
             HStack(alignment: .firstTextBaseline) {
                 Text("Speed")
-                    .foregroundStyle(.secondary)
+                    // Legible over the finished book's light too.
+                    .foregroundStyle(.white.opacity(0.72))
                 Spacer(minLength: 12)
                 // Sized for the widest speed, so the slider beside it holds
-                // still as the digits change under a drag.
+                // still as the digits change under a drag. The figure that
+                // shows is larger and reaches up into the padding above, so
+                // the bar keeps its height.
                 Text("\(Int(ReaderSettings.wpmRange.upperBound)) wpm")
-                    .hidden()
-                    .overlay(alignment: .trailing) {
-                        Text("\(displayedWPM) wpm")
-                            .foregroundStyle(.primary)
-                            .fixedSize()
-                    }
                     .fontWeight(.semibold)
                     .monospacedDigit()
+                    .hidden()
+                    .overlay(alignment: .trailingFirstTextBaseline) {
+                        speedFigure
+                    }
             }
             .font(StrobeTheme.metadataFont)
             // Beside the slider, only as wide as its text.
@@ -1093,6 +1120,25 @@ struct ReaderView: View {
         }
     }
 
+    /// The speed as a figure with its unit. The digits roll to a speed set
+    /// some other way, but follow a drag at once.
+    private var speedFigure: some View {
+        let rolls = !isAdjustingWPM && !engine.isPlaying && !reduceMotion
+
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(displayedWPM)")
+                // Beside the slider there's no padding for it to reach into.
+                .font((isCompactHeight ? StrobeTheme.metadataFont : .title3).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .contentTransition(.numericText(value: Double(displayedWPM)))
+                .animation(rolls ? .snappy(duration: 0.3) : nil, value: displayedWPM)
+            Text("wpm")
+                .foregroundStyle(.white.opacity(0.72))
+        }
+        .fixedSize()
+    }
+
     /// The speeds the slider offers: up to reading aloud's cap while a
     /// voice reads.
     private var speedRange: ClosedRange<Double> {
@@ -1109,79 +1155,25 @@ struct ReaderView: View {
 
     // MARK: - Completion view
 
-    /// The end of the document, laid out like its book page: the cover, the
-    /// title, and what to do next.
-    private var completionView: some View {
-        // On a short screen the cover sits beside the rest, which wouldn't
-        // fit between the bars under it.
-        let sides = isCompactHeight
-            ? AnyLayout(HStackLayout(spacing: 28))
-            : AnyLayout(VStackLayout(spacing: 0))
-
-        return sides {
-            DocumentCover(document: document)
-                .frame(width: 84)
-                .scaleEffect(reduceMotion ? 1 : (showCompletion ? 1 : 0.8))
-                .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7), value: showCompletion)
-                .accessibilityHidden(true)
-
-            completionDetails
-        }
-        .padding(.horizontal, 24)
-    }
-
-    private var completionDetails: some View {
-        VStack(alignment: isCompactHeight ? .leading : .center, spacing: 0) {
-            Text("Finished")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(StrobeTheme.accent)
-                .padding(.top, isCompactHeight ? 0 : 20)
-
-            Text(document.title)
-                .font(StrobeTheme.displayFont(size: 26, relativeTo: .title))
-                .multilineTextAlignment(isCompactHeight ? .leading : .center)
-                .lineLimit(isCompactHeight ? 2 : 3)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(engine.words.count == 1 ? "1 word" : "\(engine.words.count.formatted()) words")
-                .font(StrobeTheme.metadataFont)
-                .foregroundStyle(.secondary)
-                .padding(.top, 4)
-
-            HStack(spacing: 12) {
-                Button {
-                    dismiss()
-                } label: {
-                    Text("Done")
-                        .frame(maxWidth: .infinity)
+    /// The end of the document (``FinishedCard``), in the room the bars leave.
+    private func completionView(in room: CGSize) -> some View {
+        FinishedCard(
+            document: document,
+            wordCount: engine.words.count,
+            room: room,
+            isCompactHeight: isCompactHeight,
+            onDone: { dismiss() },
+            onReadAgain: {
+                // Back to the first word before the card leaves: the
+                // word view that replaces it is made while the card's
+                // animated change is applied, and one made before the
+                // engine moved kept showing the last word.
+                engine.restart()
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showCompletion = false
                 }
-                .buttonStyle(.bordered)
-                .tint(.white)
-                .accessibilityHint("Return to the previous screen")
-
-                Button {
-                    // Back to the first word before the card leaves: the
-                    // word view that replaces it is made while the card's
-                    // animated change is applied, and one made before the
-                    // engine moved kept showing the last word.
-                    engine.restart()
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        showCompletion = false
-                    }
-                } label: {
-                    Label("Read Again", systemImage: "arrow.counterclockwise")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
             }
-            .font(.body.weight(.semibold))
-            .lineLimit(1)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .frame(maxWidth: 400)
-            .padding(.top, isCompactHeight ? 16 : 24)
-        }
+        )
     }
 
     // MARK: - Hint text
@@ -1382,6 +1374,202 @@ private struct SecondFingerDetector: ViewModifier {
     }
 }
 #endif
+
+// MARK: - Finished
+
+/// The light a finished book throws on the reader, in its cover's color,
+/// from above as on the app's other screens (``AmbientBackdrop``). It only
+/// adds light: `ReaderBackdrop` stays the canvas, so True Black stays black
+/// where the light doesn't reach. A fade moves nothing, so Reduce Motion
+/// keeps it rather than have the whole screen change at once.
+private struct FinishedLight: View {
+    let document: Document
+    let isLit: Bool
+
+    var body: some View {
+        // Asked for only once it shows, and nil while the cover decodes.
+        let tone = isLit ? CoverImageCache.shared.tone(for: document) : nil
+
+        ZStack {
+            if let tone {
+                ZStack {
+                    AmbientLight(tone: tone, reach: 0.8)
+                    // Breaks up the bands a dark gradient shows, and ends
+                    // with it.
+                    Grain()
+                        .mask {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        }
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeInOut(duration: isLit ? 1.1 : 0.4), value: tone)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The end of the document: its cover, its title, the words read, and what
+/// to do next, arriving one after another. Fills `room`, the space between
+/// the bars, giving the cover whatever height the rest leaves.
+private struct FinishedCard: View {
+    let document: Document
+    let wordCount: Int
+    let room: CGSize
+    let isCompactHeight: Bool
+    let onDone: () -> Void
+    let onReadAgain: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var hasArrived = false
+
+    /// On a short screen or window the cover sits beside the rest, which
+    /// wouldn't fit between the bars under it.
+    private var isBeside: Bool {
+        isCompactHeight || (room.height < 320 && room.width >= 560)
+    }
+
+    private var isRoomy: Bool {
+        room.width >= 600 && room.height >= 600
+    }
+
+    var body: some View {
+        // At the largest text sizes the cover goes first, and then the rest
+        // scrolls.
+        ViewThatFits(in: .vertical) {
+            detailsWithCover
+            details
+            ScrollView {
+                details
+                    .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, isBeside ? 8 : 14)
+        .frame(width: max(0, room.width), height: max(0, room.height))
+        .onAppear { hasArrived = true }
+    }
+
+    private var detailsWithCover: some View {
+        // One layout either way, so turning the phone keeps the views.
+        let sides = isBeside
+            ? AnyLayout(HStackLayout(spacing: 28))
+            : AnyLayout(VStackLayout(spacing: 22))
+
+        return sides {
+            DocumentCover(document: document)
+                .coverShadow(tone: CoverImageCache.shared.tone(for: document), radius: 18)
+                // The ideal height is the least worth showing, which is
+                // what decides whether the card fits with a cover.
+                .frame(minHeight: 88, idealHeight: 88, maxHeight: isRoomy ? 380 : 320)
+                .modifier(FinishedEntrance(hasArrived: hasArrived, order: 0, scale: 0.86))
+                .accessibilityHidden(true)
+                // Beside the text, the cover takes its width first. Above
+                // it, the text takes its height first.
+                .layoutPriority(isBeside ? 1 : 0)
+
+            details
+                .layoutPriority(isBeside ? 0 : 1)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: isBeside ? .leading : .center, spacing: 0) {
+            Text(document.title)
+                .displayType(isBeside ? 26 : (isRoomy ? 44 : 32), relativeTo: .largeTitle)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(isBeside ? .leading : .center)
+                .lineLimit(isBeside ? 2 : 3)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+                .modifier(FinishedEntrance(hasArrived: hasArrived, order: 1))
+
+            tally
+                .padding(.top, isBeside ? 6 : 10)
+                .modifier(FinishedEntrance(hasArrived: hasArrived, order: 2))
+
+            actions
+                .padding(.top, isBeside ? 14 : 20)
+                .modifier(FinishedEntrance(hasArrived: hasArrived, order: 3))
+        }
+        .frame(maxWidth: isBeside ? 400 : 560, alignment: isBeside ? .leading : .center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// "Finished 27,431 words", with the count as the figure.
+    private var tally: some View {
+        let parts = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: isBeside ? .leading : .center, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+
+        return parts {
+            Text("Finished")
+            Text(verbatim: wordCount.formatted())
+                .displayType(isBeside ? 28 : (isRoomy ? 44 : 34), relativeTo: .title)
+                .foregroundStyle(.white)
+                .minimumScaleFactor(0.6)
+            Text(wordCount == 1 ? "word" : "words")
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(.white.opacity(0.72))
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(wordCount == 1 ? "Finished, 1 word" : "Finished, \(wordCount.formatted()) words")
+    }
+
+    private var actions: some View {
+        let buttons = dynamicTypeSize.isAccessibilitySize && !isBeside
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+
+        return buttons {
+            Button(action: onDone) {
+                Text("Done")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .accessibilityHint("Return to the previous screen")
+
+            Button(action: onReadAgain) {
+                Label("Read Again", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .font(.body.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .frame(maxWidth: 400)
+    }
+}
+
+/// Brings one part of the finished card in: up into place on a spring, each
+/// part a little after the one before. At rest from the start under Reduce
+/// Motion.
+private struct FinishedEntrance: ViewModifier {
+    let hasArrived: Bool
+    let order: Int
+    var scale: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let isAtRest = hasArrived || reduceMotion
+        content
+            .scaleEffect(isAtRest ? 1 : scale)
+            .offset(y: isAtRest ? 0 : 20)
+            .opacity(isAtRest ? 1 : 0)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.76).delay(Double(order) * 0.09),
+                value: hasArrived
+            )
+    }
+}
 
 // MARK: - Per-tick child views
 //
@@ -1662,6 +1850,8 @@ private struct ReaderProgressLabels: View {
     var body: some View {
         HStack {
             Text(verbatim: "\(percent)%")
+                .fontWeight(.semibold)
+                .foregroundStyle(.primary)
             Spacer(minLength: 12)
             if let minutesLeft {
                 Text("\(ReadingTime.label(minutes: minutesLeft)) left")

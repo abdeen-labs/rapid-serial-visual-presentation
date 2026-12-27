@@ -84,10 +84,7 @@ struct TimingSections: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $smartTimingEnabled.animation()) {
-                Text("Smart Timing")
-                Text("Longer words stay on screen longer")
-            }
+            Toggle("Smart Timing", isOn: $smartTimingEnabled.animation())
             if smartTimingEnabled {
                 SettingsSliderRow(
                     "Slowdown per Letter",
@@ -108,17 +105,10 @@ struct TimingSections: View {
                     step: 1
                 )
             }
-        } footer: {
-            if smartTimingEnabled {
-                Text("Words shorter than the minimum get no extra time.")
-            }
         }
 
         Section {
-            Toggle(isOn: $sentencePauseEnabled.animation()) {
-                Text("Punctuation Pauses")
-                Text("A brief pause after punctuation marks")
-            }
+            Toggle("Punctuation Pauses", isOn: $sentencePauseEnabled.animation())
             if sentencePauseEnabled {
                 ForEach(PauseType.allCases) { type in
                     let binding = multiplier(for: type)
@@ -137,17 +127,10 @@ struct TimingSections: View {
                     }
                 }
             }
-        } footer: {
-            if sentencePauseEnabled {
-                Text("A word with several marks pauses once, for the longest.")
-            }
         }
 
         Section {
-            Toggle(isOn: $sentenceBreakEnabled.animation()) {
-                Text("Blank After Sentences")
-                Text("An empty screen for a moment after each sentence")
-            }
+            Toggle("Blank After Sentences", isOn: $sentenceBreakEnabled.animation())
             if sentenceBreakEnabled {
                 SettingsSliderRow(
                     "Blank For",
@@ -157,20 +140,13 @@ struct TimingSections: View {
                     step: 0.5
                 )
             }
-        } footer: {
-            if sentenceBreakEnabled {
-                Text("Measured in words.")
-            }
         }
 
         Section {
-            Toggle(isOn: $complexityTimingEnabled.animation()) {
-                Text("Complexity Timing")
-                Text("Adapts speed to how hard each word is")
-            }
+            Toggle("Complexity Timing", isOn: $complexityTimingEnabled.animation())
             if complexityTimingEnabled {
                 SettingsSliderRow(
-                    "Simple Words",
+                    "Speed Up Simple Words",
                     value: "\(Int((complexitySpeedUpIntensity * 100).rounded()))%",
                     accessibilityValue: "\(Int((complexitySpeedUpIntensity * 100).rounded())) percent",
                     sliderValue: $complexitySpeedUpIntensity,
@@ -178,7 +154,7 @@ struct TimingSections: View {
                     step: 0.05
                 )
                 SettingsSliderRow(
-                    "Complex Words",
+                    "Slow Down Complex Words",
                     value: "\(Int((complexitySlowDownIntensity * 100).rounded()))%",
                     accessibilityValue: "\(Int((complexitySlowDownIntensity * 100).rounded())) percent",
                     sliderValue: $complexitySlowDownIntensity,
@@ -186,17 +162,10 @@ struct TimingSections: View {
                     step: 0.05
                 )
             }
-        } footer: {
-            if complexityTimingEnabled {
-                Text("Speeds up simple, common words and slows down complex, rare ones. Higher means a bigger change.")
-            }
         }
 
         Section {
-            Toggle(isOn: $speedRampEnabled.animation()) {
-                Text("Ramp Up to Speed")
-                Text("Each reading session starts slower")
-            }
+            Toggle("Ramp Up to Speed", isOn: $speedRampEnabled.animation())
             if speedRampEnabled {
                 SettingsSliderRow(
                     "Starting Speed",

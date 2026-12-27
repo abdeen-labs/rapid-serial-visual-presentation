@@ -6,41 +6,28 @@ struct WelcomeView: View {
     @AppStorage(ReaderSettings.Keys.hasSeenTutorial) private var hasSeenTutorial = false
     @AppStorage(ReaderSettings.Keys.holdToReadEnabled) private var holdToReadEnabled: Bool = ReaderSettings.Defaults.holdToReadEnabled
     @AppStorage(ReaderSettings.Keys.holdSpeedAdjustEnabled) private var holdSpeedAdjustEnabled: Bool = ReaderSettings.Defaults.holdSpeedAdjustEnabled
+    @AppStorage(ReaderTextTone.storageKey) private var readerTextToneSelection = ReaderTextTone.defaultValue.rawValue
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    WelcomeWordDemo()
-                        .padding(.top, 36)
+        WelcomePage(lightStrength: lightStrength) {
+            WelcomeWordDemo()
+                .padding(.top, 20)
 
-                    Text("Welcome to Strobe")
-                        .font(StrobeTheme.displayFont(size: 34, relativeTo: .largeTitle))
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 32)
+            VStack(spacing: 0) {
+                WelcomeHeadline(text: "Welcome to Strobe", size: 52)
 
-                    Text("Read one word at a time, at the speed you choose.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 8)
+                Text("Read one word at a time, at the speed you choose.")
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 10)
 
-                    VStack(alignment: .leading, spacing: 24) {
-                        ForEach(features) { feature in
-                            WelcomeFeatureRow(feature: feature)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 36)
-                    .padding(.bottom, 24)
-                }
-                .padding(.horizontal, 28)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
+                WelcomeFeatureList(features: features)
+                    .padding(.top, 20)
             }
-            .scrollBounceBehavior(.basedOnSize)
-
+            .welcomeColumn()
+        } actions: {
             Button {
                 hasSeenTutorial = true
                 dismiss()
@@ -53,15 +40,17 @@ struct WelcomeView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            .frame(maxWidth: 464)
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
         }
-        .background { StrobeTheme.background.ignoresSafeArea() }
         .onDisappear {
             hasSeenTutorial = true
         }
+    }
+
+    /// The demo's word is drawn in the reader's colors, and the muted tones'
+    /// anchor letters need a darker surface than the bright one's to stand
+    /// out from the light.
+    private var lightStrength: Double {
+        ReaderTextTone.resolve(readerTextToneSelection) == .bright ? 0.9 : 0.45
     }
 
     private var features: [WelcomeFeature] {
@@ -112,6 +101,69 @@ struct WelcomeView: View {
     }
 }
 
+// MARK: - Shared with the sync prompt and What's New
+
+/// The welcome's page: content that scrolls when it has to, on Strobe's own
+/// light, over buttons that stay at the bottom.
+struct WelcomePage<Content: View, Actions: View>: View {
+    var lightStrength: Double = 1
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                content()
+            }
+            // Clears the fade above the buttons at the end of the scroll.
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 4) {
+                actions()
+            }
+            .frame(maxWidth: 464)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
+            .background { footerFade.padding(.top, -24) }
+        }
+        .background { AmbientBackdrop(tone: .ember, strength: lightStrength) }
+    }
+
+    /// Rows scrolling under the buttons fade out rather than being cut off,
+    /// and are gone by the first button's top edge.
+    private var footerFade: some View {
+        LinearGradient(
+            stops: [
+                .init(color: StrobeTheme.background.opacity(0), location: 0),
+                .init(color: StrobeTheme.background, location: 0.28),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
+    }
+}
+
+/// The page's headline, in large Fraunces.
+struct WelcomeHeadline: View {
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        Text(text)
+            .displayType(size, relativeTo: .largeTitle)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            // Already several times the size of the text around it. Any
+            // larger and a phone would break its longer words.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+}
+
 /// A row on the welcome screen, and on the sync prompt and What's New, which
 /// are modeled on it.
 struct WelcomeFeature: Identifiable {
@@ -119,37 +171,92 @@ struct WelcomeFeature: Identifiable {
     let title: String
     let detail: String
 
-    var id: String { symbol }
+    var id: String { symbol + title }
+}
+
+/// Rows set straight on the page, with a hairline between each two.
+struct WelcomeFeatureList: View {
+    let features: [WelcomeFeature]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(features) { feature in
+                if feature.id != features.first?.id {
+                    Rectangle()
+                        .fill(.white.opacity(0.1))
+                        .frame(height: 0.5)
+                        .accessibilityHidden(true)
+                }
+                WelcomeFeatureRow(feature: feature)
+                    .padding(.vertical, 13)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 struct WelcomeFeatureRow: View {
     let feature: WelcomeFeature
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 32
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        rowLayout {
             Image(systemName: feature.symbol)
-                .font(.title2)
-                .foregroundStyle(StrobeTheme.accent)
-                .frame(width: 36)
+                .font(.title3)
+                // Red marks reading, so the symbols take the foil's color.
+                .foregroundStyle(CoverTone.ember.foil)
+                .frame(width: symbolWidth, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(feature.title)
                     .font(.headline)
                 Text(feature.detail)
-                    .font(.subheadline)
+                    .font(Self.detailFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
     }
+
+    /// At accessibility sizes the symbol sits above the text, which then has
+    /// the whole width.
+    private var rowLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))
+    }
+
+    /// macOS's subheadline (11pt) is too small to read a sentence in.
+    private static var detailFont: Font {
+        #if os(macOS)
+        .callout
+        #else
+        .subheadline
+        #endif
+    }
 }
 
+extension View {
+    /// The column a welcome page's text sits in.
+    func welcomeColumn() -> some View {
+        padding(.horizontal, 28)
+            .constrainedAndCentered(maxWidth: 520)
+    }
+}
+
+// MARK: - Word demo
+
 /// Plays a short sentence through the reader's own word display, in the
-/// reader's font and colors. Shows a single word under Reduce Motion.
+/// reader's font and colors, straight on the page's light. Shows a single
+/// word under Reduce Motion.
 private struct WelcomeWordDemo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @State private var index = 0
 
     private static let words = [
@@ -158,13 +265,7 @@ private struct WelcomeWordDemo: View {
     ]
 
     var body: some View {
-        WordView(word: reduceMotion ? "Strobe" : Self.words[index], fontSize: 40)
-            .background { ReaderBackdrop() }
-            .clipShape(.rect(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
-            }
+        WordView(word: reduceMotion ? "Strobe" : Self.words[index], fontSize: fontSize)
             .accessibilityHidden(true)
             .task(id: reduceMotion) {
                 guard !reduceMotion else { return }
@@ -174,6 +275,16 @@ private struct WelcomeWordDemo: View {
                     index = (index + 1) % Self.words.count
                 }
             }
+    }
+
+    /// As large as fits every word on the narrowest iPhone. A word that had
+    /// to shrink would look like a change of size mid-sentence.
+    private var fontSize: CGFloat {
+        #if os(iOS)
+        verticalSizeClass == .compact ? 56 : 64
+        #else
+        72
+        #endif
     }
 
     /// About 250 wpm, longer after punctuation, with a rest before the

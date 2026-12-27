@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A book cover: the book's own when it has one (`artwork`), cropped to
-/// fill, or else a generated one: the document's title set in Fraunces on a
-/// deep tone chosen from its ID, a spine along the leading edge, and the
+/// fill, or else a generated one: cloth in a deep tone with a foil pattern,
+/// both chosen from the document's ID, the title set in Fraunces, and the
 /// file kind at the foot. Sized by the width it's given, at a 2:3 ratio.
 ///
 /// The widget extension compiles this file too, so it takes plain values;
@@ -11,157 +11,146 @@ struct DocumentCover: View {
     let title: String
     let kind: DocumentKind
     let tone: CoverTone
-    /// False for a thumbnail shown beside the title: the tone and spine only.
-    var showsText = true
+    let pattern: CoverPattern
+    /// False for a thumbnail shown beside the title: no text.
+    let showsText: Bool
+    /// False while the book's own cover decodes, so no pattern shows first.
+    let showsPattern: Bool
     /// The book's own cover, drawn in place of the generated one.
     let artwork: CGImage?
 
-    init(title: String, kind: DocumentKind, tone: CoverTone, showsText: Bool = true, artwork: CGImage? = nil) {
+    init(id: UUID, title: String, kind: DocumentKind, showsText: Bool = true, showsPattern: Bool = true, artwork: CGImage? = nil) {
         self.title = title
         self.kind = kind
-        self.tone = tone
+        self.tone = CoverTone.tone(for: id)
+        self.pattern = CoverPattern(id: id)
         self.showsText = showsText
+        self.showsPattern = showsPattern
         self.artwork = artwork
     }
 
-    private static let cornerRadius: CGFloat = 4
+    /// A bound book's outline: square at the spine, softer at the fore edge.
+    static let shape = UnevenRoundedRectangle(
+        topLeadingRadius: 2,
+        bottomLeadingRadius: 2,
+        bottomTrailingRadius: 5,
+        topTrailingRadius: 5,
+        style: .continuous
+    )
 
     var body: some View {
         Color.clear
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
-                    if let artwork {
-                        Image(decorative: artwork, scale: 1)
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFill()
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                    } else {
-                        face(width: geo.size.width)
+                    ZStack {
+                        if let artwork {
+                            Image(decorative: artwork, scale: 1)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                        } else {
+                            face(width: geo.size.width)
+                        }
+                        binding
+                            .opacity(artwork == nil ? 1 : 0.7)
                     }
                 }
             }
-            .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
+            .clipShape(Self.shape)
             .overlay {
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.07), lineWidth: 0.5)
+                Self.shape
+                    .strokeBorder(.white.opacity(0.1), lineWidth: 0.5)
             }
+            // A book is bound on the left whichever way the interface reads.
+            .environment(\.layoutDirection, .leftToRight)
             .accessibilityHidden(true)
     }
 
+    /// The groove where the boards meet the spine, and the light along it.
+    private var binding: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .white.opacity(0.16), location: 0),
+                .init(color: .white.opacity(0.02), location: 0.025),
+                .init(color: .black.opacity(0.34), location: 0.05),
+                .init(color: .white.opacity(0.13), location: 0.075),
+                .init(color: .white.opacity(0), location: 0.12),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
     private func face(width: CGFloat) -> some View {
-        let spine = max(3, width * 0.045)
-        let inset = width * 0.09
-        // Thumbnails keep only the title; the rule and label would be specks.
-        let isThumbnail = width < 90
+        // A long title takes the room the pattern would, so it starts lower
+        // and fainter.
+        let isLongTitle = showsText && title.count > 32
 
         return ZStack(alignment: .topLeading) {
-            tone.background
-
             LinearGradient(
-                colors: [.white.opacity(0.07), .clear, .black.opacity(0.14)],
+                colors: [tone.lit, tone.shaded],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(.black.opacity(0.28))
-                    .frame(width: spine)
-                Rectangle()
-                    .fill(.white.opacity(0.08))
-                    .frame(width: 1)
-                Spacer(minLength: 0)
+            // On the smallest thumbnails a pattern would only be noise.
+            if showsPattern, width >= 40 {
+                CoverPatternView(pattern: pattern, tone: tone, fade: isLongTitle ? 0.55...0.85 : 0.38...0.66)
+                    .opacity(isLongTitle ? 0.5 : 0.82)
             }
 
+            Grain()
+
             if showsText {
-                coverText(width: width, spine: spine, inset: inset, isThumbnail: isThumbnail)
+                coverText(width: width)
             }
         }
     }
 
-    private func coverText(width: CGFloat, spine: CGFloat, inset: CGFloat, isThumbnail: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func coverText(width: CGFloat) -> some View {
+        // Thumbnails keep only the title; the label would be a speck.
+        let isThumbnail = width < 90
+
+        return VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(StrobeTheme.displayFont(fixedSize: width * 0.13))
+                .font(StrobeTheme.displayFont(fixedSize: width * 0.135))
                 .foregroundStyle(CoverTone.ink)
                 .lineLimit(6)
                 .minimumScaleFactor(0.5)
                 .multilineTextAlignment(.leading)
-
-            if !isThumbnail {
-                Rectangle()
-                    .fill(CoverTone.ink.opacity(0.35))
-                    .frame(width: width * 0.14, height: 1)
-                    .padding(.top, width * 0.07)
-            }
+                .shadow(color: .black.opacity(0.25), radius: 0, y: 0.5)
 
             Spacer(minLength: 0)
 
             if !isThumbnail {
                 Text(kind.label)
-                    .font(.system(size: max(7, width * 0.065), weight: .semibold))
-                    .tracking(width * 0.012)
-                    .foregroundStyle(CoverTone.ink.opacity(0.55))
+                    .font(.system(size: max(7, width * 0.055), weight: .semibold))
+                    .foregroundStyle(CoverTone.ink)
+                    .padding(.horizontal, width * 0.035)
+                    .padding(.vertical, width * 0.018)
+                    // Keeps the label legible over the pattern.
+                    .background(tone.shaded.opacity(0.9), in: .capsule)
             }
         }
-        .padding(.leading, spine + inset)
-        .padding(.trailing, inset)
-        .padding(.vertical, inset)
+        .padding(.leading, width * 0.145)
+        .padding(.trailing, width * 0.08)
+        .padding(.vertical, width * 0.1)
     }
 }
 
-/// The background of a generated cover, from a palette of deep, muted
-/// tones that all carry the same light ink.
-nonisolated struct CoverTone: Equatable {
-    let rgb: UInt32
-
-    var background: Color { Self.color(rgb) }
-
-    /// The title and label color on every tone.
-    static let ink = color(0xF4ECE1)
-
-    /// Kept clear of the accent red, which marks reading progress.
-    static let palette: [CoverTone] = [
-        CoverTone(rgb: 0x4A1C2A), // wine
-        CoverTone(rgb: 0x1C2B44), // ink blue
-        CoverTone(rgb: 0x1E3B30), // forest
-        CoverTone(rgb: 0x3D2344), // plum
-        CoverTone(rgb: 0x4B3424), // tobacco
-        CoverTone(rgb: 0x16393D), // deep teal
-        CoverTone(rgb: 0x2E343B), // slate
-        CoverTone(rgb: 0x3F3D1E), // olive
-        CoverTone(rgb: 0x221F40), // indigo
-        CoverTone(rgb: 0x4F2C1C), // rust
-        CoverTone(rgb: 0x2A3A22), // moss
-        CoverTone(rgb: 0x3A2A33), // mauve
-    ]
-
-    static func tone(for id: UUID) -> CoverTone {
-        palette[index(for: id)]
-    }
-
-    /// A palette index derived from the UUID's bytes (FNV-1a), so a document
-    /// keeps its color across launches — `UUID.hashValue` is reseeded on
-    /// every launch.
-    static func index(for id: UUID) -> Int {
-        var hash: UInt32 = 2_166_136_261
-        withUnsafeBytes(of: id.uuid) { bytes in
-            for byte in bytes {
-                hash = (hash ^ UInt32(byte)) &* 16_777_619
-            }
+extension View {
+    /// Stands a cover off the page, with a touch of its own color in the
+    /// light around it. The shadow is the outline's, so a pattern or a
+    /// picture isn't drawn again to cast it.
+    func coverShadow(tone: CoverTone? = nil, radius: CGFloat = 12) -> some View {
+        background {
+            DocumentCover.shape
+                .fill(.black)
+                .shadow(color: (tone?.glow ?? .clear).opacity(0.55), radius: radius * 1.6)
+                .shadow(color: .black.opacity(0.55), radius: radius, y: radius * 0.7)
         }
-        return Int(hash % UInt32(palette.count))
-    }
-
-    private static func color(_ rgb: UInt32) -> Color {
-        Color(
-            .sRGB,
-            red: Double(rgb >> 16 & 0xFF) / 255,
-            green: Double(rgb >> 8 & 0xFF) / 255,
-            blue: Double(rgb & 0xFF) / 255
-        )
     }
 }

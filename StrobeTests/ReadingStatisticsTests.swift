@@ -230,6 +230,41 @@ struct ReadingStatisticsTests {
         #expect(years.sessionCount == 1)
     }
 
+    /// The average bar counts the empty buckets, and over days it is the
+    /// daily average.
+    @Test func theAverageBucketCountsEmptyOnes() {
+        let now = Self.day(10, 31)
+        let sessions = [
+            Self.session(Self.day(10, 30), plain: ReadingAmount(words: 3000, seconds: 600)),
+            Self.session(Self.day(10, 31), voiced: ReadingAmount(words: 600, seconds: 240)),
+        ]
+        let week = ReadingStatistics(sessions: sessions, period: .week, now: now, calendar: Self.calendar)
+        #expect(week.averageBucketSeconds == 120)
+        #expect(week.averageBucketSeconds == week.dailyAverage.seconds)
+
+        let year = ReadingStatistics(sessions: sessions, period: .year, now: now, calendar: Self.calendar)
+        #expect(year.averageBucketSeconds == 70)
+
+        let empty = ReadingStatistics(sessions: [], period: .week, now: now, calendar: Self.calendar)
+        #expect(empty.averageBucketSeconds == 0)
+    }
+
+    @Test func axisTimesAreRoundAndReachTheTallestBar() {
+        let minute: TimeInterval = 60
+        let hour: TimeInterval = 3600
+        #expect(ReadingStatistics.axisTimes(upTo: 0) == [0, minute])
+        #expect(ReadingStatistics.axisTimes(upTo: 20) == [0, minute])
+        #expect(ReadingStatistics.axisTimes(upTo: 42 * minute) == [0, 15 * minute, 30 * minute, 45 * minute])
+        #expect(ReadingStatistics.axisTimes(upTo: 2 * hour) == [0, 0.5 * hour, hour, 1.5 * hour, 2 * hour])
+        #expect(ReadingStatistics.axisTimes(upTo: 2 * hour + 1) == [0, hour, 2 * hour, 3 * hour])
+
+        for longest in stride(from: 1.0, through: 900 * hour, by: 977) {
+            let times = ReadingStatistics.axisTimes(upTo: longest)
+            #expect((2...5).contains(times.count))
+            #expect((times.last ?? 0) >= longest)
+        }
+    }
+
     @Test func nothingReadIsEmptyWithoutAverages() {
         let stats = ReadingStatistics(sessions: [], period: .month, now: Self.day(10, 31), calendar: Self.calendar)
         #expect(stats.isEmpty)

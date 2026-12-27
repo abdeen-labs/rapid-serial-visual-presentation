@@ -8,39 +8,34 @@ import SwiftUI
 struct SettingsView: View {
     @State private var showWelcome = false
     @State private var showWhatsNew = false
-    #if os(iOS)
-    @Environment(\.dismiss) private var dismiss
-    #endif
 
     var body: some View {
         #if os(macOS)
         TabView {
             Form {
-                Section {
-                    ReaderPreview()
-                }
+                ReaderPreviewSection()
                 ReadingAppearanceSection()
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .tabItem { Label("Reading", systemImage: "textformat.size") }
 
             Form {
                 TimingSections()
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .tabItem { Label("Timing", systemImage: "timer") }
 
             Form {
                 WhileReadingSections()
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .tabItem { Label("Display", systemImage: "eye") }
 
             if KokoroVoiceModel.isOffered {
                 Form {
                     ReadAloudSettingsSections()
                 }
-                .formStyle(.grouped)
+                .settingsForm()
                 .tabItem { Label("Read Aloud", systemImage: "speaker.wave.2") }
             }
 
@@ -50,7 +45,7 @@ struct SettingsView: View {
                 SyncSettingsSection()
                 AboutSection(showWelcome: $showWelcome, showWhatsNew: $showWhatsNew)
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .tabItem { Label("General", systemImage: "gearshape") }
         }
         .frame(width: 560, height: 680)
@@ -59,46 +54,24 @@ struct SettingsView: View {
         #else
         NavigationStack {
             Form {
-                Section {
-                    ReaderPreview()
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                ReaderPreviewSection()
+
+                Group {
+                    ReadingAppearanceSection()
+                    SettingsPagesSection()
+                    ReadingControlsSection()
+                    ImportSettingsSection()
+                    SyncSettingsSection()
+                    AboutSection(showWelcome: $showWelcome, showWhatsNew: $showWhatsNew)
                 }
-
-                ReadingAppearanceSection()
-
-                Section {
-                    NavigationLink("Timing") {
-                        SettingsPage(title: "Timing") {
-                            TimingSections()
-                        }
-                    }
-                    NavigationLink("While Reading") {
-                        SettingsPage(title: "While Reading") {
-                            WhileReadingSections()
-                        }
-                    }
-                    if KokoroVoiceModel.isOffered {
-                        NavigationLink("Read Aloud") {
-                            SettingsPage(title: "Read Aloud") {
-                                ReadAloudSettingsSections()
-                            }
-                        }
-                    }
-                }
-
-                ReadingControlsSection()
-                ImportSettingsSection()
-                SyncSettingsSection()
-                AboutSection(showWelcome: $showWelcome, showWhatsNew: $showWhatsNew)
+                .settingsRows()
             }
+            .settingsForm()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
+                    DoneButton()
                 }
             }
         }
@@ -109,17 +82,40 @@ struct SettingsView: View {
 }
 
 #if os(iOS)
-/// A pushed settings page holding one group of sections.
-private struct SettingsPage<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: () -> Content
+/// The settings with pages of their own.
+private struct SettingsPagesSection: View {
+    @AppStorage(ReaderSettings.Keys.readAloudEnabled) private var readAloudEnabled: Bool = ReaderSettings.Defaults.readAloudEnabled
 
     var body: some View {
-        Form {
-            content()
+        Section {
+            NavigationLink {
+                SettingsPage(title: "Timing") {
+                    TimingSections()
+                }
+            } label: {
+                SettingsPageLabel(title: "Timing", symbol: "timer")
+            }
+            NavigationLink {
+                SettingsPage(title: "While Reading") {
+                    WhileReadingSections()
+                }
+            } label: {
+                SettingsPageLabel(title: "While Reading", symbol: "eye")
+            }
+            if KokoroVoiceModel.isOffered {
+                NavigationLink {
+                    SettingsPage(title: "Read Aloud") {
+                        ReadAloudSettingsSections()
+                    }
+                } label: {
+                    SettingsPageLabel(
+                        title: "Read Aloud",
+                        symbol: "speaker.wave.2",
+                        value: readAloudEnabled ? "On" : "Off"
+                    )
+                }
+            }
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 #endif

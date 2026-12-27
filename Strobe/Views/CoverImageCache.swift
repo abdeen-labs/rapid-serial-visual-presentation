@@ -20,6 +20,8 @@ final class CoverImageCache {
     struct Cover {
         /// The decoded cover, or nil while it decodes or when there's none.
         var image: CGImage?
+        /// The decoded cover's color, nil whenever `image` is.
+        var tone: CoverTone?
         /// True while the cover decodes, when the generated one leaves its
         /// title off rather than flash it.
         var isPending: Bool
@@ -28,6 +30,7 @@ final class CoverImageCache {
     @Observable
     final class Entry {
         var image: CGImage?
+        var tone: CoverTone?
         var isPending = true
         @ObservationIgnored fileprivate var task: Task<DecodedCover?, Never>?
         /// When a view last asked for it, by ``CoverImageCache/useCount``.
@@ -60,8 +63,17 @@ final class CoverImageCache {
     /// redraws the view when the cover arrives; the first read starts
     /// decoding it.
     func cover(for document: Document) -> Cover {
-        guard let entry = entry(for: document) else { return Cover(image: nil, isPending: false) }
-        return Cover(image: entry.image, isPending: entry.isPending)
+        guard let entry = entry(for: document) else { return Cover(image: nil, tone: nil, isPending: false) }
+        return Cover(image: entry.image, tone: entry.tone, isPending: entry.isPending)
+    }
+
+    /// The color the document lights a screen with (``AmbientBackdrop``):
+    /// its own cover's, or else its generated cover's. Nil while the cover
+    /// decodes, so the light comes up once in the right color.
+    func tone(for document: Document) -> CoverTone? {
+        let cover = cover(for: document)
+        guard !cover.isPending else { return nil }
+        return cover.tone ?? CoverTone.tone(for: document.id)
     }
 
     /// The document's decoded cover, once it's decoded. Nil when it has
@@ -86,9 +98,10 @@ final class CoverImageCache {
         let id = document.id
         entry.task = Task { [weak self] in
             let decoded = await Task.detached(priority: .userInitiated) {
-                CoverImage.decode(data).map(DecodedCover.init)
+                CoverImage.decode(data).map { DecodedCover(image: $0, tone: CoverTone.sampled(from: $0)) }
             }.value
             entry.image = decoded?.image
+            entry.tone = decoded?.tone
             entry.isPending = false
             entry.task = nil
             self?.didDecode(entry, id: id)
@@ -106,6 +119,7 @@ final class CoverImageCache {
         totalCost -= entry.cost
         entry.cost = 0
         entry.image = nil
+        entry.tone = nil
         entry.isPending = false
     }
 
@@ -146,4 +160,5 @@ extension Document {
 /// `CGImage` is immutable, so it's safe to share.
 fileprivate nonisolated struct DecodedCover: @unchecked Sendable {
     let image: CGImage
+    let tone: CoverTone?
 }

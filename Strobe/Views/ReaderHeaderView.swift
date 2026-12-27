@@ -97,17 +97,26 @@ private struct ReaderHeaderChapterLine: View {
     }
 }
 
-/// One line of header text in the tone's faded color.
+/// One line of header text in the tone's faded color. The title is in
+/// Fraunces, as in the top bar it cross-fades with.
 private struct ReaderHeaderLine: View, Equatable {
     let text: String
     let bold: Bool
     let tone: ReaderTextTone
 
     var body: some View {
-        Text(text)
-            .font(bold ? .caption.weight(.semibold) : .caption)
+        line
             .foregroundStyle(tone.fadedTextColor)
             .lineLimit(1)
             .truncationMode(.tail)
+    }
+
+    @ViewBuilder
+    private var line: some View {
+        if bold {
+            Text(text).displayType(13, relativeTo: .caption)
+        } else {
+            Text(text).font(.caption)
+        }
     }
 }

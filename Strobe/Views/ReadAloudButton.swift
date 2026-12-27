@@ -4,6 +4,7 @@ import SwiftUI
 /// load while they run, and what keeps a voice from reading. Tapping it does
 /// what ``ReadAloudAvailability/tap`` says, through `action`. Reads the
 /// model's state, so it redraws as a download moves and the reader doesn't.
+/// It sits in the top bar's group, which draws the glass.
 struct ReadAloudButton: View {
     let controller: ReadAloudController
     let isEnabled: Bool
@@ -16,8 +17,9 @@ struct ReadAloudButton: View {
         } label: {
             icon(for: availability.status)
                 .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(ReaderGlassButtonStyle(shape: Circle()))
+        .buttonStyle(ReaderGlassItemButtonStyle())
         .accessibilityLabel("Read Aloud")
         .accessibilityValue(Self.accessibilityValue(for: availability.status))
         .accessibilityAddTraits(.isToggle)
@@ -44,7 +46,7 @@ struct ReadAloudButton: View {
     /// The icon as ``ReaderGlassButton`` draws it.
     private func symbol(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: 17, weight: .medium))
             .foregroundStyle(.primary)
     }
 

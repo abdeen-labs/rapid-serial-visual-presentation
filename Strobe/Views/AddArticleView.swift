@@ -23,6 +23,7 @@ struct AddArticleView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ReaderSettings.Keys.defaultWPM) private var defaultWPM: Int = ReaderSettings.Defaults.defaultWPM
     @Query private var documents: [Document]
 
@@ -73,33 +74,52 @@ struct AddArticleView: View {
         // A macOS sheet shows no navigation title.
         VStack(spacing: 0) {
             Text("Add Article")
-                .font(.headline)
-                .padding(.top, 18)
+                .displayType(28, relativeTo: .title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Self.margin)
+                .padding(.top, 24)
+                .accessibilityAddTraits(.isHeader)
             content
         }
-        .frame(minWidth: 460, idealWidth: 500, minHeight: 220)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 240)
+        .background { AmbientBackdrop(tone: .ember, strength: 0.45) }
         #endif
     }
 
+    private static let margin: CGFloat = 24
+
     private var content: some View {
-        Form {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
                 linkField
                 if clipboardMayHoldLink && form.text.isEmpty && !form.isBusy {
                     PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
                         paste(providers)
                     }
+                    .buttonBorderShape(.capsule)
                     .labelStyle(.titleAndIcon)
+                    // Neutral: red is for the one primary action, Add.
+                    .tint(Color(white: 0.24))
                 }
                 statusRow
+                    .font(.callout)
             }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: form.phase)
+            .padding(.horizontal, Self.margin)
+            .padding(.vertical, 20)
+            .constrainedAndCentered(maxWidth: 560)
         }
-        .formStyle(.grouped)
+        .scrollBounceBehavior(.basedOnSize)
+        #if os(iOS)
+        .background { AmbientBackdrop(tone: .ember, strength: 0.45) }
+        #endif
         .toolbar { toolbarContent }
     }
 
     private var linkField: some View {
         TextField("Link", text: $form.text, prompt: Text(verbatim: "https://"))
+            .textFieldStyle(.plain)
+            .font(.title3)
             .autocorrectionDisabled()
             #if os(iOS)
             .keyboardType(.URL)
@@ -110,6 +130,16 @@ struct AddArticleView: View {
             .focused($isLinkFocused)
             .disabled(form.isBusy)
             .onSubmit { submit() }
+            .padding(16)
+            // The room around the text takes a tap too. Behind the field, so
+            // it never takes one meant for the text.
+            .background {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { isLinkFocused = true }
+                    .accessibilityHidden(true)
+            }
+            .strobeCard(cornerRadius: 16)
     }
 
     @ViewBuilder

@@ -65,9 +65,10 @@ struct LikelyDuplicatesNotice: View {
                     .tint(.primary)
                     .accessibilityHint("Shows the copies so you can keep one")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(StrobeTheme.elevatedSurface, in: .rect(cornerRadius: 12, style: .continuous))
+            .padding(.leading, 18)
+            .padding(.trailing, 14)
+            .padding(.vertical, 14)
+            .strobeCard(cornerRadius: 18)
         }
     }
 
@@ -131,6 +132,7 @@ struct LikelyDuplicatesReview: View {
         #if os(iOS)
         NavigationStack {
             form(groups: groups)
+                .background { backdrop(groups: groups) }
                 .navigationTitle("Possible Duplicates")
                 .navigationBarTitleDisplayMode(.inline)
         }
@@ -138,12 +140,21 @@ struct LikelyDuplicatesReview: View {
         // A macOS sheet shows no navigation title.
         VStack(spacing: 0) {
             Text("Possible Duplicates")
-                .font(.headline)
-                .padding(.top, 18)
+                .displayType(22, relativeTo: .title2)
+                .padding(.top, 20)
             form(groups: groups)
         }
+        .background { backdrop(groups: groups) }
         .frame(minWidth: 520, idealWidth: 560, minHeight: 480, idealHeight: 620)
         #endif
+    }
+
+    /// The first book to settle lights the sheet.
+    private func backdrop(groups: [DuplicateGroup]) -> some View {
+        AmbientBackdrop(
+            tone: groups.first?.documents.first.flatMap { CoverImageCache.shared.tone(for: $0) },
+            strength: 0.6
+        )
     }
 
     private func form(groups: [DuplicateGroup]) -> some View {
@@ -153,6 +164,7 @@ struct LikelyDuplicatesReview: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .overlay {
             if groups.isEmpty {
                 ContentUnavailableView(
@@ -164,7 +176,7 @@ struct LikelyDuplicatesReview: View {
         }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+                DoneButton()
             }
         }
     }
@@ -198,6 +210,10 @@ struct LikelyDuplicatesReview: View {
         } footer: {
             Text(footer)
         }
+        #if os(iOS)
+        // Lets the light through, as `strobeCard` does.
+        .listRowBackground(Color.white.opacity(0.07))
+        #endif
     }
 
     /// Keeps `keeper` and removes the group's other copies. The keeper takes
@@ -247,14 +263,15 @@ private struct DuplicateCopyRow: View {
     let keep: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 16) {
             DocumentCover(document: document, showsText: false)
-                .frame(width: 40)
+                .frame(width: 60, height: 90)
+                .coverShadow(radius: 5)
 
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(document.title)
-                        .font(StrobeTheme.displayFont(size: 17, relativeTo: .headline))
+                        .displayType(19, relativeTo: .headline)
                         .lineLimit(2)
                         .padding(.bottom, 2)
                     Group {
@@ -278,7 +295,7 @@ private struct DuplicateCopyRow: View {
                     .accessibilityHint("Removes the other copies from all your devices")
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         // A copy deleted on another device stays while it's shown here.
         .marksDocumentOpen(document.id)
     }

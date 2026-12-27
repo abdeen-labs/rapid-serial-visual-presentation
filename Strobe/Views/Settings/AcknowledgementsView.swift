@@ -27,8 +27,9 @@ struct AcknowledgementsView: View {
                     Text(group.summary)
                 }
             }
+            .settingsRows()
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .navigationTitle("Acknowledgements")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -43,43 +44,51 @@ private struct AcknowledgementDetailView: View {
 
     var body: some View {
         Form {
-            Section {
-                LabeledContent("By", value: credit.author)
-                LabeledContent("License", value: credit.license.name)
-                ExternalLinkRow(title: "Website", url: credit.url)
-            } footer: {
-                if let note = credit.note {
-                    Text(note)
-                }
+            Group {
+                sections
             }
-
-            if !credit.notices.isEmpty {
-                Section("Copyright") {
-                    Text(credit.notices.joined(separator: "\n"))
-                        .font(.footnote)
-                        .textSelection(.enabled)
-                }
-            }
-
-            if let noticeFile = credit.noticeFile {
-                Section("Notice") {
-                    Text(noticeFile)
-                        .font(.footnote)
-                        .textSelection(.enabled)
-                }
-            }
-
-            Section(credit.license.name) {
-                Text(credit.license.text)
-                    .font(.footnote)
-                    .textSelection(.enabled)
-            }
+            .settingsRows()
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .navigationTitle(credit.name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    @ViewBuilder
+    private var sections: some View {
+        Section {
+            LabeledContent("By", value: credit.author)
+            LabeledContent("License", value: credit.license.name)
+            ExternalLinkRow(title: "Website", url: credit.url)
+        } footer: {
+            if let note = credit.note {
+                Text(note)
+            }
+        }
+
+        if !credit.notices.isEmpty {
+            Section("Copyright") {
+                Text(credit.notices.joined(separator: "\n"))
+                    .font(.footnote)
+                    .textSelection(.enabled)
+            }
+        }
+
+        if let noticeFile = credit.noticeFile {
+            Section("Notice") {
+                Text(noticeFile)
+                    .font(.footnote)
+                    .textSelection(.enabled)
+            }
+        }
+
+        Section(credit.license.name) {
+            Text(credit.license.text)
+                .font(.footnote)
+                .textSelection(.enabled)
+        }
     }
 }
 
@@ -87,16 +96,13 @@ private struct AcknowledgementDetailView: View {
 /// The acknowledgements in a sheet of their own, since the Settings
 /// window's tabs have no navigation to push onto.
 struct AcknowledgementsSheet: View {
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             AcknowledgementsView()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
-                            dismiss()
-                        }
+                        DoneButton()
                     }
                 }
         }

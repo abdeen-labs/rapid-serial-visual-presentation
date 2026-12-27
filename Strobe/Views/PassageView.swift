@@ -25,23 +25,29 @@ struct PassageView: View {
     /// `LazyVStack` so very long documents only render visible regions.
     private let chunks: PassageChunks
 
+    /// The first words of the chapter headings, each its own chunk, which
+    /// are set as headings.
+    private let headingStarts: Set<Int>
+
     init(document: Document, engine: RSVPEngine) {
         self.document = document
         self.engine = engine
         self.isRTLContent = Self.isRTLDominant(engine.words)
+        let headings = Self.headingRanges(of: document.chapters, engine: engine)
+        self.headingStarts = Set(headings.map(\.lowerBound))
         self.chunks = PassageChunks(
             words: engine.words,
-            blockStarts: Self.headingBoundaries(of: document.chapters, engine: engine)
+            blockStarts: headings.flatMap { [$0.lowerBound, $0.upperBound] }
         )
     }
 
-    /// The first word of every chapter heading that repeats its chapter's
-    /// title, and the first word after it. A chapter without one isn't a
-    /// boundary: a PDF bookmark can start it mid-sentence.
-    private static func headingBoundaries(of chapters: [Chapter], engine: RSVPEngine) -> [Int] {
-        chapters.flatMap { chapter -> [Int] in
+    /// The words of every chapter heading that repeats its chapter's title.
+    /// Both ends are chunk boundaries. A chapter without one has none: a PDF
+    /// bookmark can start it mid-sentence.
+    private static func headingRanges(of chapters: [Chapter], engine: RSVPEngine) -> [Range<Int>] {
+        chapters.compactMap { chapter -> Range<Int>? in
             let bodyStart = engine.readingStart(ofChapterAt: chapter.wordIndex)
-            return bodyStart > chapter.wordIndex ? [chapter.wordIndex, bodyStart] : []
+            return bodyStart > chapter.wordIndex ? chapter.wordIndex..<bodyStart : nil
         }
     }
 
@@ -93,9 +99,13 @@ struct PassageView: View {
         ReaderHighlightColor.resolve(readerHighlightColorSelection)
     }
 
+    /// Wide enough for about 70 letters a line, a comfortable measure.
     private var contentMaxWidth: CGFloat {
-        horizontalSizeClass == .regular ? 720 : .infinity
+        horizontalSizeClass == .regular ? 668 : .infinity
     }
+
+    /// The page's side margin, which the bars above share.
+    private static let margin: CGFloat = 24
 
     private var words: [String] {
         engine.words
@@ -158,7 +168,7 @@ struct PassageView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(document.title)
-                    .font(StrobeTheme.displayFont(size: 20, relativeTo: .title3))
+                    .displayType(22, relativeTo: .title3)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -183,9 +193,9 @@ struct PassageView: View {
             .buttonStyle(ReaderGlassButtonStyle(shape: Capsule()))
             .accessibilityHint("Close text view")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Self.margin)
         .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.bottom, 14)
     }
 
     /// The round button at the lower right of the scroll that brings the
@@ -238,7 +248,7 @@ struct PassageView: View {
                     runSearch()
                 }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Self.margin)
         .padding(.bottom, 6)
     }
 
@@ -262,7 +272,7 @@ struct PassageView: View {
             }
             .disabled(matchIndices.isEmpty)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Self.margin)
         .padding(.bottom, 6)
     }
 
@@ -293,9 +303,10 @@ struct PassageView: View {
         ZStack(alignment: .bottomTrailing) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
+                    LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(0..<chunks.count, id: \.self) { idx in
                             let range = chunks.range(at: idx)
+                            let isHeading = headingStarts.contains(range.lowerBound)
                             let localCurrent = range.contains(engine.currentIndex) ? engine.currentIndex : nil
                             let localPrimaryMatch: Range<Int>? = currentMatchRange.flatMap {
                                 $0.overlaps(range) ? $0 : nil
@@ -310,16 +321,21 @@ struct PassageView: View {
                                 font: readerFont,
                                 tone: textTone,
                                 highlight: highlightColor,
+                                isHeading: isHeading,
                                 onTap: handleWordTap
                             )
                             .equatable()
                             .id(idx)
-                            .padding(.horizontal, 18)
+                            // The words' own padding reaches into the margin.
+                            .padding(.horizontal, Self.margin - WordToken.sidePadding)
+                            .padding(.top, isHeading ? 32 : 0)
                             .onAppear { renderedChunks.insert(idx) }
                             .onDisappear { renderedChunks.remove(idx) }
                         }
                     }
-                    .padding(.vertical, 12)
+                    .padding(.top, 20)
+                    // The last lines scroll clear of the round button.
+                    .padding(.bottom, 88)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // Follow the *content's* script, not the UI locale — an
                     // Arabic book read on an English device must still flow
@@ -339,7 +355,12 @@ struct PassageView: View {
                     guard let pending = pendingWordScroll,
                           newChunks.contains(chunks.index(containing: pending.target)) else { return }
                     pendingWordScroll = nil
-                    scrollToWord(pending.target, proxy: proxy, animated: pending.animated)
+                    // On the next turn, once the chunk is laid out: a word in a
+                    // chunk that only just appeared can't be scrolled to yet,
+                    // which left the current word at the edge as the view opened.
+                    Task {
+                        scrollToWord(pending.target, proxy: proxy, animated: pending.animated)
+                    }
                 }
             }
 
@@ -717,7 +738,17 @@ private struct WordChunkView: View, Equatable {
     let font: ReaderFont
     let tone: ReaderTextTone
     let highlight: ReaderHighlightColor
+    /// Whether these words are a chapter's heading, set in Fraunces.
+    let isHeading: Bool
     let onTap: (Int) -> Void
+    @ScaledMetric(relativeTo: .title) private var headingSize: CGFloat = 30
+
+    /// Held to a size at which a long word still fits a phone's line.
+    private var wordFont: Font {
+        isHeading
+            ? StrobeTheme.displayFont(fixedSize: min(headingSize, 40))
+            : font.regularFont(size: 19)
+    }
 
     static func == (lhs: WordChunkView, rhs: WordChunkView) -> Bool {
         guard lhs.range == rhs.range,
@@ -726,7 +757,8 @@ private struct WordChunkView: View, Equatable {
               lhs.hasActiveSearch == rhs.hasActiveSearch,
               lhs.font == rhs.font,
               lhs.tone == rhs.tone,
-              lhs.highlight == rhs.highlight else {
+              lhs.highlight == rhs.highlight,
+              lhs.isHeading == rhs.isHeading else {
             return false
         }
         if !lhs.hasActiveSearch { return true }
@@ -734,14 +766,19 @@ private struct WordChunkView: View, Equatable {
     }
 
     var body: some View {
-        WordFlowLayout(spacing: 5, lineSpacing: 6) {
+        // Made once for the chunk, not for each word.
+        let wordFont = self.wordFont
+
+        // The words carry their own spacing, so a tap between two of them
+        // still lands on one.
+        WordFlowLayout(spacing: 0, lineSpacing: 0) {
             ForEach(range, id: \.self) { i in
                 WordToken(
                     text: words[i],
                     isCurrent: i == localCurrentIndex,
                     isPrimaryMatch: localCurrentMatchRange?.contains(i) ?? false,
                     isMatch: hasActiveSearch && matchSet.contains(i),
-                    font: font,
+                    font: wordFont,
                     tone: tone,
                     highlight: highlight
                 ) {
@@ -761,28 +798,33 @@ private struct WordToken: View {
     let isCurrent: Bool
     let isPrimaryMatch: Bool
     let isMatch: Bool
-    let font: ReaderFont
+    let font: Font
     let tone: ReaderTextTone
     let highlight: ReaderHighlightColor
     let action: () -> Void
 
+    /// Half the space between two words, and how far a mark reaches past
+    /// its word.
+    static let sidePadding: CGFloat = 3
+
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(font.regularFont(size: 18))
+                .font(font)
                 .foregroundStyle(textColor)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(backgroundColor)
-                )
-                // Expand the tap target beyond the visible token — word rows
-                // are otherwise well under the 44pt minimum touch size. Kept
-                // at 2pt per side so expanded shapes never overlap the 5pt
-                // word gap / 6pt line gap (overlap would route edge taps to
-                // the adjacent word).
-                .contentShape(Rectangle().inset(by: -2))
+                .padding(.horizontal, Self.sidePadding)
+                .padding(.vertical, 1)
+                .background {
+                    // Most words have no mark, and so draw no shape.
+                    if let markColor {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(markColor)
+                    }
+                }
+                // The leading, which the tap target takes in: word rows are
+                // well under the 44pt minimum touch size.
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(text)
@@ -795,11 +837,11 @@ private struct WordToken: View {
         return tone.textColor
     }
 
-    private var backgroundColor: Color {
+    private var markColor: Color? {
         if isCurrent { return tone.anchorColor(for: highlight) }
         if isPrimaryMatch { return Color.yellow.opacity(0.9) }
         if isMatch { return Color.yellow.opacity(0.28) }
-        return .clear
+        return nil
     }
 }
 

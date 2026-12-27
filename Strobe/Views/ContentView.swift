@@ -3,8 +3,8 @@ import SwiftData
 import StoreKit
 internal import UniformTypeIdentifiers
 
-/// The library: generated covers under the document the reader was last
-/// in, with import, sort, and search in the toolbar.
+/// The library: a grid of covers under the document the reader was last
+/// in, which lights the screen, with import, sort, and search in the toolbar.
 ///
 /// Also the navigation root. It registers the reader and chapter list
 /// destinations and owns importing (the file picker, drag and drop, and the
@@ -16,6 +16,7 @@ internal import UniformTypeIdentifiers
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.requestReview) private var requestReview
     @Query(sort: \Document.dateAdded, order: .reverse) private var documents: [Document]
 
@@ -49,13 +50,31 @@ struct ContentView: View {
     @State private var isDropTargeted = false
     @State private var navigationPath = NavigationPath()
     @State private var isReviewingDuplicates = false
+    /// Joins a cover in the grid to the book page it opens.
+    @Namespace private var coverNamespace
 
     private var columns: [GridItem] {
         #if os(macOS)
-        [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 20, alignment: .top)]
+        [GridItem(.adaptive(minimum: 148, maximum: 190), spacing: 30, alignment: .top)]
         #else
-        let minimum: CGFloat = horizontalSizeClass == .regular ? 150 : 120
-        return [GridItem(.adaptive(minimum: minimum, maximum: 200), spacing: 18, alignment: .top)]
+        let isRegular = horizontalSizeClass == .regular
+        // Three across on a phone, smaller than the hero above them; two at
+        // the accessibility text sizes.
+        let compactMinimum: CGFloat = dynamicTypeSize.isAccessibilitySize ? 150 : 100
+        return [GridItem(
+            .adaptive(minimum: isRegular ? 168 : compactMinimum, maximum: 220),
+            spacing: isRegular ? 32 : 16,
+            alignment: .top
+        )]
+        #endif
+    }
+
+    /// The margin beside the library's content.
+    private var contentMargin: CGFloat {
+        #if os(macOS)
+        30
+        #else
+        horizontalSizeClass == .regular ? 32 : 20
         #endif
     }
 
@@ -141,12 +160,18 @@ struct ContentView: View {
                 .navigationDestination(for: Document.self) { document in
                     if document.chapters.isEmpty {
                         ReaderView(document: document)
+                            .id(document.id)
                     } else {
                         ChapterListView(document: document)
+                            .zoomsFromCover(id: document.id, in: coverNamespace)
                     }
                 }
                 .navigationDestination(for: ReaderRoute.self) { route in
+                    // A link can swap one book's reader for another's in place.
+                    // Without its own identity the reader would keep the first
+                    // book's words, and save their position to the second.
                     ReaderView(document: route.document, startingWordIndex: route.startingWordIndex)
+                        .id(route.document.id)
                 }
         }
         .onChange(of: navigationPath.count) { oldCount, newCount in
@@ -291,7 +316,7 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { StrobeTheme.background.ignoresSafeArea() }
+        .background { LibraryBackdrop(documents: documents) }
         #if os(macOS)
         // With no grid scrolling under it, the window toolbar would draw
         // its background as a bar over the empty state.
@@ -312,7 +337,7 @@ struct ContentView: View {
 
     private func libraryGrid(_ displayed: [Document]) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 36) {
                 if let document = continueReadingDocument {
                     ContinueReadingCard(document: document)
                 }
@@ -323,7 +348,7 @@ struct ContentView: View {
                     }
                 }
 
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 28) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 30) {
                     if isProcessingImport {
                         ImportingTile(
                             fileName: importFileName,
@@ -336,6 +361,7 @@ struct ContentView: View {
                     ForEach(displayed) { document in
                         DocumentTile(
                             document: document,
+                            coverNamespace: coverNamespace,
                             onRename: { beginRename(document) },
                             onEditAuthor: { documentPendingAuthorEdit = document },
                             onEditCover: { documentPendingCoverEdit = document },
@@ -344,46 +370,42 @@ struct ContentView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.horizontal, contentMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 40)
             .frame(maxWidth: 1200)
             .frame(maxWidth: .infinity)
         }
     }
 
     private var emptyLibrary: some View {
-        ContentUnavailableView {
-            Label("Your Library Is Empty", systemImage: "books.vertical")
-        } description: {
-            Text(emptyLibraryMessage)
-        } actions: {
-            Button("Import File") {
-                isImporting = true
-            }
-            .buttonStyle(.borderedProminent)
-            Button("New Text") {
-                showTextInput = true
-            }
-        }
-    }
-
-    private var emptyLibraryMessage: String {
-        #if os(macOS)
-        "Import an EPUB, PDF, Word, RTF, HTML, or text file, or paste text to start reading. You can also drop a file here."
-        #else
-        "Import an EPUB, PDF, Word, RTF, HTML, or text file, or paste text to start reading."
-        #endif
+        EmptyLibraryView(
+            importFile: { isImporting = true },
+            newText: { showTextInput = true }
+        )
     }
 
     private var dropHighlight: some View {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(StrobeTheme.accent, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-            .background(StrobeTheme.accent.opacity(0.06), in: .rect(cornerRadius: 20, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return shape
+            .fill(.black.opacity(0.5))
             .overlay {
-                Label("Drop to Import", systemImage: "arrow.down.doc")
-                    .font(.headline)
-                    .foregroundStyle(StrobeTheme.accent)
+                shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.5)
+            }
+            .overlay {
+                VStack(spacing: 14) {
+                    Image(systemName: "arrow.down.doc")
+                        .font(.largeTitle.weight(.light))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .accessibilityHidden(true)
+                    Text("Drop to Import")
+                        .displayType(26, relativeTo: .title)
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 36)
+                .padding(.vertical, 28)
+                .strobeCard(cornerRadius: 24)
+                .background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous))
             }
             .padding(12)
             .allowsHitTesting(false)

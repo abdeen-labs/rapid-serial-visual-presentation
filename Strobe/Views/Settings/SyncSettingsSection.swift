@@ -25,14 +25,13 @@ struct SyncSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: syncEnabled) {
-                Text("iCloud Sync")
-                Text("Your library and reading positions on all your devices")
-            }
+            Toggle("iCloud Sync", isOn: syncEnabled)
         } header: {
             Text("iCloud")
         } footer: {
-            Text(footer)
+            if let footer {
+                Text(footer)
+            }
         }
         .onChange(of: iCloudSyncEnabled) {
             sync.updateEnabled()
@@ -71,10 +70,11 @@ struct SyncSettingsSection: View {
     }
     #endif
 
-    private var footer: String {
+    /// What sync is doing, or why it isn't. Nothing while it's simply off.
+    private var footer: String? {
         switch sync.status {
         case .off:
-            "Books and reading positions stay on this device."
+            nil
         case .offAfterICloudDeletion:
             "Strobe's data was deleted from iCloud, so sync turned off. Your library is still on this device. Turn sync on to upload it again."
         case .offForNewAccount:

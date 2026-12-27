@@ -71,12 +71,27 @@ nonisolated extension ContinueReadingSnapshot {
         ),
         libraryIsEmpty: false
     )
+
+    /// A long title not started yet, for the previews.
+    static let longTitleSample = ContinueReadingSnapshot(
+        item: Item(
+            id: UUID(uuidString: "5A1F1D00-0000-4000-8000-000000000007") ?? UUID(),
+            title: "The Strange Case of Dr Jekyll and Mr Hyde and Other Tales of Terror",
+            fileName: "Jekyll and Hyde.epub",
+            progress: 0,
+            chapterTitle: "Story of the Door",
+            remainingMinutes: 765,
+            preview: "Mr Utterson the lawyer was a man of a rugged countenance that was never lighted by a smile…"
+        ),
+        libraryIsEmpty: false
+    )
 }
 
 #Preview("Small", as: .systemSmall) {
     ContinueReadingWidget()
 } timeline: {
     ContinueReadingEntry(date: .now, snapshot: .sample)
+    ContinueReadingEntry(date: .now, snapshot: .longTitleSample)
     ContinueReadingEntry(date: .now, snapshot: ContinueReadingSnapshot(item: nil, libraryIsEmpty: false))
 }
 
@@ -84,5 +99,6 @@ nonisolated extension ContinueReadingSnapshot {
     ContinueReadingWidget()
 } timeline: {
     ContinueReadingEntry(date: .now, snapshot: .sample)
+    ContinueReadingEntry(date: .now, snapshot: .longTitleSample)
     ContinueReadingEntry(date: .now, snapshot: ContinueReadingSnapshot(item: nil, libraryIsEmpty: true))
 }

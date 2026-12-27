@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// Centralized design tokens for the Strobe app — colors, gradients, and typography.
@@ -21,17 +22,49 @@ struct StrobeTheme {
 
     // MARK: - Typography
 
-    /// Fraunces SemiBold for book titles and headlines outside the reader,
-    /// scaling with Dynamic Type relative to `style`.
-    static func displayFont(size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
-        .custom("Fraunces-SemiBold", size: size, relativeTo: style)
+    /// Fraunces SemiBold at a fixed size, for type drawn as part of an image
+    /// such as a generated cover. Text that follows Dynamic Type uses
+    /// `displayType(_:relativeTo:)`.
+    ///
+    /// Fraunces is drawn for sizes from 9 to 144 points, and its named
+    /// weights use the 9-point drawing: sturdy, with little contrast. This
+    /// picks the drawing for the size, so a headline has a headline's thick
+    /// and thin strokes.
+    static func displayFont(fixedSize size: CGFloat) -> Font {
+        let name = "Fraunces-SemiBold"
+        // A widget's views are archived and drawn by the system, which has
+        // to find the font by name.
+        guard !isWidgetExtension else { return .custom(name, fixedSize: size) }
+        let base = CTFontDescriptorCreateWithNameAndSize(name as CFString, size)
+        let variation: [NSNumber: NSNumber] = [
+            NSNumber(value: axisTag("opsz")): NSNumber(value: opticalSize(for: size)),
+            NSNumber(value: axisTag("wght")): 600,
+            NSNumber(value: axisTag("SOFT")): 0,
+            NSNumber(value: axisTag("WONK")): 0,
+        ]
+        let descriptor = CTFontDescriptorCreateCopyWithAttributes(
+            base,
+            [kCTFontVariationAttribute: variation] as CFDictionary
+        )
+        return Font(CTFontCreateWithFontDescriptor(descriptor, size, nil))
     }
 
-    /// Fraunces SemiBold at a fixed size, for type drawn as part of an image
-    /// such as a generated cover.
-    static func displayFont(fixedSize size: CGFloat) -> Font {
-        .custom("Fraunces-SemiBold", fixedSize: size)
+    /// The optical size for type at `size` points: finer than the literal
+    /// size, since titles are large on a screen held close, and within the
+    /// font's range.
+    nonisolated static func opticalSize(for size: CGFloat) -> Double {
+        min(max(Double(size) * 4, 9), 144)
     }
+
+    /// A variation axis's four-letter tag as the number Core Text keys it by.
+    nonisolated static func axisTag(_ tag: String) -> UInt32 {
+        tag.utf8.reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    private static let isWidgetExtension: Bool = {
+        let info = Bundle.main.object(forInfoDictionaryKey: "NSExtension") as? [String: Any]
+        return info?["NSExtensionPointIdentifier"] as? String == "com.apple.widgetkit-extension"
+    }()
 
     /// Small secondary text such as reading status and word counts. macOS's
     /// footnote style (10pt) is too small for it.
@@ -80,7 +113,30 @@ struct StrobeCardButtonStyle: ButtonStyle {
     }
 }
 
+/// Fraunces at a size that follows Dynamic Type.
+private struct DisplayType: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat, relativeTo style: Font.TextStyle) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .font(StrobeTheme.displayFont(fixedSize: size))
+            // Large type is set a little tighter.
+            .tracking(size >= 22 ? size * -0.01 : 0)
+    }
+}
+
 extension View {
+    /// Sets the view's text in Fraunces SemiBold, for book titles and
+    /// headlines outside the reader, scaling with Dynamic Type relative to
+    /// `style`.
+    func displayType(_ size: CGFloat, relativeTo style: Font.TextStyle) -> some View {
+        modifier(DisplayType(size: size, relativeTo: style))
+    }
+
     /// Constrains the view's width to `maxWidth` (typically a readable column on
     /// iPad/Mac) and horizontally centers it in the parent. When `maxWidth` is
     /// `.infinity` the view simply fills the available width.

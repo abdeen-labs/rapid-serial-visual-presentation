@@ -52,6 +52,40 @@ nonisolated enum WhatsNew {
 
     /// Every release, newest first.
     static let releases: [Release] = [
+        Release(version: "3.10", items: [
+            Item(
+                symbol: "sparkles",
+                title: "A New Look",
+                detail: "Every book lights the screen in the color of its cover, from the library to the moment you finish it."
+            ),
+            Item(
+                symbol: "books.vertical",
+                title: "Bound in Cloth and Foil",
+                detail: "Books without a cover of their own get a cloth one, stamped with one of eight foil patterns. It's the same on all your devices."
+            ),
+            Item(
+                symbol: "chart.bar",
+                title: "Statistics at a Glance",
+                detail: "Your reading time comes first, in large type, over new charts. Select a bar to see that day, month, or year."
+            ),
+            Item(
+                symbol: "arrow.down.circle",
+                title: "Smaller Voice Download",
+                detail: "The voice that reads aloud is now a 132 MB download, down from 162 MB.",
+                requirement: .readAloud
+            ),
+            Item(
+                symbol: "moon",
+                title: "Dark from the Start",
+                detail: "Strobe no longer flashes white as it opens in Light Mode.",
+                requirement: .iOSDevice
+            ),
+            Item(
+                symbol: "checkmark.circle",
+                title: "Fixes",
+                detail: "Opening a book from the widget or a shortcut while you read another shows the right words, the text view opens on your word, the progress bar no longer sweeps when you pause, and chart labels line up with their bars."
+            ),
+        ]),
         Release(version: "3.9.1", items: [
             Item(
                 symbol: "bolt",

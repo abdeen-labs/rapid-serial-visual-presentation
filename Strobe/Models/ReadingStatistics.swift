@@ -78,6 +78,29 @@ nonisolated struct ReadingStatistics {
         sessionCount > 0 ? total.seconds / Double(sessionCount) : nil
     }
 
+    /// Time read per bucket, empty ones included: the height the Time Read
+    /// chart's bars average.
+    var averageBucketSeconds: TimeInterval {
+        total.seconds / Double(max(1, buckets.count))
+    }
+
+    /// The times a chart's axis marks when its tallest bar stands for
+    /// `longest` seconds: zero, then up to four even, round steps, the last at
+    /// or above the bar. Steps of an hour or more are whole hours, and
+    /// shorter ones whole minutes, so every mark has a short name.
+    static func axisTimes(upTo longest: TimeInterval) -> [TimeInterval] {
+        let minute: TimeInterval = 60
+        let hour: TimeInterval = 3600
+        let steps: [TimeInterval] = [
+            minute, 2 * minute, 5 * minute, 10 * minute, 15 * minute, 30 * minute,
+            hour, 2 * hour, 3 * hour, 5 * hour,
+        ]
+        var step = steps.first { longest <= $0 * 4 } ?? 10 * hour
+        while longest > step * 4 { step *= 2 }
+        let count = max(1, Int((longest / step).rounded(.up)))
+        return (0...count).map { Double($0) * step }
+    }
+
     init(
         sessions: [ReadingSessionSnapshot],
         period: Period,

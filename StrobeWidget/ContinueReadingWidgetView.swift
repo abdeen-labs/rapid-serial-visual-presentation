@@ -1,3 +1,4 @@
+import CoreGraphics
 import SwiftUI
 import WidgetKit
 
@@ -6,9 +7,9 @@ private typealias Item = ContinueReadingSnapshot.Item
 /// The Continue Reading widget in every family. Tapping it opens the
 /// document's reader, or the library when there's nothing to pick up.
 ///
-/// The Home Screen and desktop sizes follow the library's Continue Reading
-/// card: the generated cover, the title in Fraunces, and progress in the
-/// accent red, on the app's dark surface.
+/// The Home Screen and desktop sizes are a small poster of the document: its
+/// cover on the app's dark canvas, lit in the cover's own color, with the
+/// title in Fraunces and progress in the accent red.
 struct ContinueReadingWidgetView: View {
     let snapshot: ContinueReadingSnapshot?
     @Environment(\.widgetFamily) private var family
@@ -20,16 +21,31 @@ struct ContinueReadingWidgetView: View {
         return snapshot.libraryIsEmpty ? .emptyLibrary : .allRead
     }
 
+    /// The Lock Screen families draw no cover, so they never load one.
+    private var showsCover: Bool {
+        switch family {
+        case .systemSmall, .systemMedium: true
+        default: false
+        }
+    }
+
     var body: some View {
-        content
+        // Read once here: the cover, its shadow, and the light all use it.
+        let book = showsCover ? item.map { WidgetBook(item: $0) } : nil
+
+        content(book: book)
             .widgetURL((item?.link ?? .library).url)
             .containerBackground(for: .widget) {
-                background
+                if showsCover {
+                    WidgetLight(tone: book?.tone ?? .ember)
+                } else {
+                    Color.clear
+                }
             }
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(book: WidgetBook?) -> some View {
         switch family {
         #if os(iOS)
         case .accessoryCircular:
@@ -40,86 +56,138 @@ struct ContinueReadingWidgetView: View {
             InlineAccessory(item: item)
         #endif
         case .systemMedium:
-            if let item {
-                MediumContent(item: item)
+            if let book {
+                MediumContent(book: book)
             } else {
-                EmptyContent(state: emptyState)
+                MediumEmptyContent(state: emptyState)
             }
         default:
-            if let item {
-                SmallContent(item: item)
+            if let book {
+                SmallContent(book: book)
             } else {
-                EmptyContent(state: emptyState)
+                SmallEmptyContent(state: emptyState)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        switch family {
-        case .systemSmall, .systemMedium:
-            Backdrop(tone: item.map { CoverTone.tone(for: $0.id) })
-        default:
-            Color.clear
         }
     }
 }
+
+/// The document with its cover loaded, and the light the cover throws.
+private struct WidgetBook {
+    let item: Item
+    /// The book's own cover, or nil for the generated one.
+    let artwork: CGImage?
+    let tone: CoverTone
+
+    init(item: Item) {
+        let artwork = item.loadCover()
+        self.item = item
+        self.artwork = artwork
+        self.tone = artwork.flatMap { CoverTone.sampled(from: $0) } ?? CoverTone.tone(for: item.id)
+    }
+}
+
+/// Supporting text. `.secondary` is too faint where the light is brightest.
+private let quietText = Color.white.opacity(0.82)
 
 // MARK: - Home Screen and desktop
 
 private struct SmallContent: View {
-    let item: Item
+    let book: WidgetBook
+
+    private var item: Item { book.item }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                WidgetCover(item: item, showsText: false)
-                    .frame(width: 26)
-                Spacer(minLength: 0)
-                Text(item.status.label)
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 6)
-
-            Text(item.title)
-                .font(StrobeTheme.displayFont(size: 16, relativeTo: .headline))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-
-            WidgetProgressBar(progress: item.progress)
-                .padding(.top, 8)
-
-            Text(item.timeLabel)
-                .font(.caption2)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.top, 5)
+        // Large type takes the title's second line first, then the cover.
+        ViewThatFits(in: .vertical) {
+            poster(titleLines: 2)
+            poster(titleLines: 1)
+            typeOnly
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.accessibilityLabel)
     }
+
+    /// The title takes the lines it needs, and the cover the height left.
+    private func poster(titleLines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                WidgetCover(book: book, showsText: false)
+                    .frame(minHeight: 54, idealHeight: 54, maxHeight: 96)
+                    .layoutPriority(1)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    figure
+                    Text(item.timeLabel)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(quietText)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 7)
+
+            title(lines: titleLines)
+                .layoutPriority(2)
+
+            WidgetProgressBar(progress: item.progress)
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var typeOnly: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            figure
+            Spacer(minLength: 4)
+            title(lines: 2)
+                .layoutPriority(1)
+            WidgetProgressBar(progress: item.progress)
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var figure: some View {
+        Text(item.status.label)
+            .displayType(26, relativeTo: .title2)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    private func title(lines: Int) -> some View {
+        Text(item.title)
+            .displayType(17, relativeTo: .headline)
+            .foregroundStyle(.white)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.8)
+    }
 }
 
 private struct MediumContent: View {
-    let item: Item
+    let book: WidgetBook
+
+    private var item: Item { book.item }
 
     var body: some View {
-        HStack(spacing: 14) {
-            WidgetCover(item: item, showsText: true)
-                .frame(width: 80)
+        HStack(spacing: 16) {
+            WidgetCover(book: book, showsText: true)
+                .frame(maxHeight: .infinity)
+                .layoutPriority(1)
 
-            // The preview takes what room the title leaves: two lines, one,
-            // or none.
+            // The preview takes what room the title leaves: three lines at
+            // most, or none. The chapter goes last, at the largest type.
             ViewThatFits(in: .vertical) {
+                details(previewLines: 3)
                 details(previewLines: 2)
                 details(previewLines: 1)
                 details(previewLines: 0)
+                details(previewLines: 0, showsChapter: false)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -127,76 +195,116 @@ private struct MediumContent: View {
         .accessibilityLabel(item.accessibilityLabelWithPreview)
     }
 
-    private func details(previewLines: Int) -> some View {
+    private func details(previewLines: Int, showsChapter: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(item.status == .new ? "Up Next" : "Continue Reading")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
             Text(item.title)
-                .font(StrobeTheme.displayFont(size: 19, relativeTo: .title3))
+                .displayType(21, relativeTo: .title2)
+                .foregroundStyle(.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.top, 2)
+                .layoutPriority(1)
 
-            if let chapterTitle = item.chapterTitle {
+            if showsChapter, let chapterTitle = item.chapterTitle {
                 Text(chapterTitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(quietText)
                     .lineLimit(1)
                     .padding(.top, 2)
             }
 
             if let preview = item.preview, previewLines > 0 {
-                Text(verbatim: preview)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(previewLines)
-                    .truncationMode(.tail)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .environment(\.layoutDirection, item.previewIsRightToLeft ? .rightToLeft : .leftToRight)
-                    .padding(.top, 4)
+                previewText(preview, lines: previewLines)
+                    .padding(.top, 6)
             }
 
             Spacer(minLength: 8)
 
             WidgetProgressBar(progress: item.progress)
 
-            Text(item.progressLine)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.top, 6)
+            progressLabels
+                .padding(.top, 5)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+
+    /// The document's own words, set as a page sets them.
+    private func previewText(_ preview: String, lines: Int) -> some View {
+        Text(verbatim: preview)
+            .font(.system(.footnote, design: .serif))
+            .foregroundStyle(.white.opacity(0.9))
+            .lineLimit(lines)
+            .truncationMode(.tail)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, item.previewIsRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    private var progressLabels: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(item.status.label)
+                .fontWeight(.semibold)
+                .foregroundStyle(.white)
+            Spacer(minLength: 0)
+            Text(item.timeLabel)
+                .foregroundStyle(quietText)
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
 }
 
-private struct EmptyContent: View {
+// The empty sizes are the same poster with a blank book.
+
+private struct SmallEmptyContent: View {
     let state: EmptyState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: state.symbolName)
-                .font(.title3)
-                .foregroundStyle(.secondary)
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                BlankCover(symbolName: state.symbolName)
+                    .frame(minHeight: 54, idealHeight: 54, maxHeight: 84)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                EmptyTitle(state: state)
+                    .layoutPriority(2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            Spacer(minLength: 0)
-
-            Text(state.title)
-                .font(StrobeTheme.displayFont(size: 17, relativeTo: .headline))
-                .lineLimit(2)
-
-            Text(state.message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
+            EmptyTitle(state: state)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MediumEmptyContent: View {
+    let state: EmptyState
+
+    var body: some View {
+        HStack(spacing: 16) {
+            BlankCover(symbolName: state.symbolName)
+                .frame(maxHeight: .infinity)
+                .layoutPriority(1)
+            EmptyTitle(state: state)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct EmptyTitle: View {
+    let state: EmptyState
+
+    var body: some View {
+        Text(state.title)
+            .displayType(20, relativeTo: .title3)
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -210,17 +318,9 @@ private enum EmptyState {
 
     var title: String {
         switch self {
-        case .notSaved: "Continue Reading"
+        case .notSaved: "Nothing Open Yet"
         case .emptyLibrary: "Nothing to Read"
         case .allRead: "All Caught Up"
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .notSaved: "Open Strobe to pick up where you left off."
-        case .emptyLibrary: "Import a book or paste text in Strobe."
-        case .allRead: "You've finished everything in your library."
         }
     }
 
@@ -228,26 +328,25 @@ private enum EmptyState {
         switch self {
         case .notSaved: "book.closed"
         case .emptyLibrary: "books.vertical"
-        case .allRead: "checkmark.circle"
+        case .allRead: "checkmark"
         }
     }
 }
 
-/// The app's dark surface, washed at the top with the document's cover
-/// color.
-private struct Backdrop: View {
-    let tone: CoverTone?
+/// The app's ambient light at a widget's size. A wash of the same color
+/// under it keeps the color down to the bottom edge, where the light alone
+/// would leave a small widget nearly black.
+private struct WidgetLight: View {
+    let tone: CoverTone
 
     var body: some View {
         ZStack {
-            StrobeTheme.surface
-            if let tone {
-                LinearGradient(
-                    colors: [tone.background.opacity(0.45), tone.background.opacity(0)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
+            AmbientBackdrop(tone: tone)
+            LinearGradient(
+                colors: [tone.glow.opacity(0.4), tone.glow.opacity(0.16)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 }
@@ -255,33 +354,75 @@ private struct Backdrop: View {
 /// The document's cover: the book's own when the app left a thumbnail,
 /// or else the generated one. The tinted and clear styles keep only
 /// each view's opacity, which would turn the cover into a solid block, so
-/// there it's a translucent card with a book symbol.
+/// there a book's own cover is drawn desaturated where the system can, and
+/// anything else is a blank one.
 private struct WidgetCover: View {
-    let item: Item
+    let book: WidgetBook
     let showsText: Bool
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         if renderingMode == .fullColor {
             DocumentCover(
-                title: item.title,
-                kind: item.kind,
-                tone: CoverTone.tone(for: item.id),
+                id: book.item.id,
+                title: book.item.title,
+                kind: book.item.kind,
                 showsText: showsText,
-                artwork: item.loadCover()
+                artwork: book.artwork
             )
+            .coverShadow(tone: book.tone, radius: 8)
+        } else if renderingMode == .accented, let artwork = book.artwork {
+            if #available(iOS 18.0, macOS 15.0, *) {
+                desaturated(artwork)
+            } else {
+                BlankCover(symbolName: "book.closed")
+            }
         } else {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(.white.opacity(0.2))
-                .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay {
-                    if showsText {
-                        Image(systemName: "book.closed")
-                            .font(.title2)
-                    }
-                }
-                .accessibilityHidden(true)
+            BlankCover(symbolName: "book.closed")
         }
+    }
+
+    @available(iOS 18.0, macOS 15.0, *)
+    private func desaturated(_ artwork: CGImage) -> some View {
+        Color.clear
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay {
+                Image(decorative: artwork, scale: 1)
+                    .resizable()
+                    .widgetAccentedRenderingMode(.desaturated)
+                    .scaledToFill()
+            }
+            .clipShape(DocumentCover.shape)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A translucent book with a symbol on its cover, for where there's no
+/// cover to draw. It's made of opacity alone, so it holds up in every
+/// rendering mode.
+private struct BlankCover: View {
+    let symbolName: String
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay {
+                DocumentCover.shape
+                    .fill(.white.opacity(0.14))
+            }
+            .overlay {
+                DocumentCover.shape
+                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
+            }
+            .overlay {
+                // Sized for the cover, which doesn't grow with the type.
+                Image(systemName: symbolName)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(quietText)
+            }
+            // A book is bound on the left whichever way the interface reads.
+            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityHidden(true)
     }
 }
 
@@ -291,14 +432,15 @@ private struct WidgetProgressBar: View {
 
     var body: some View {
         Capsule()
-            .fill(.white.opacity(0.16))
+            .fill(.white.opacity(0.18))
             .frame(height: 4)
-            .overlay(alignment: .leading) {
+            .overlay {
                 GeometryReader { geo in
                     Capsule()
                         .fill(StrobeTheme.accent)
                         .frame(width: geo.size.width * min(max(progress, 0), 1))
                         .widgetAccentable()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .accessibilityHidden(true)
@@ -352,7 +494,7 @@ private struct RectangularAccessory: View {
                 Text("Strobe")
                     .font(.headline)
                     .widgetAccentable()
-                Text(emptyState.message)
+                Text(emptyState.title)
                     .font(.caption)
                     .lineLimit(2)
             }
@@ -388,8 +530,7 @@ private extension ContinueReadingSnapshot.Item {
         return status == .new ? time : "\(time) left"
     }
 
-    /// "42% · 3 hr 12 min left", as the library's Continue Reading card
-    /// puts it.
+    /// "42% · 3 hr 12 min left", for the Lock Screen's one line.
     var progressLine: String {
         "\(status.label) · \(timeLabel)"
     }

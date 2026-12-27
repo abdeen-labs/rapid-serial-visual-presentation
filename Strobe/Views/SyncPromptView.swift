@@ -12,82 +12,72 @@ struct SyncPromptView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    Image(systemName: "icloud")
-                        .font(.system(size: 60))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.primary)
-                        .padding(.top, 40)
-                        .accessibilityHidden(true)
+        WelcomePage {
+            picture
+                .padding(.top, 44)
 
-                    Text(headline)
-                        .font(StrobeTheme.displayFont(size: 34, relativeTo: .largeTitle))
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 20)
+            VStack(spacing: 0) {
+                WelcomeHeadline(text: headline, size: 44)
 
-                    Text(summary)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 8)
+                Text(summary)
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 10)
 
-                    VStack(alignment: .leading, spacing: 24) {
-                        ForEach(features) { feature in
-                            WelcomeFeatureRow(feature: feature)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 36)
-                    .padding(.bottom, 24)
-                }
-                .padding(.horizontal, 28)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
+                WelcomeFeatureList(features: features)
+                    .padding(.top, 20)
             }
-            .scrollBounceBehavior(.basedOnSize)
-
-            VStack(spacing: 4) {
-                Button {
-                    answer(turnOn: true)
-                    dismiss()
-                } label: {
-                    Text(turnOnTitle)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-
-                // Neutral: red is for the one primary action.
-                Button {
-                    answer(turnOn: false)
-                    dismiss()
-                } label: {
-                    Text("Not Now")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .tint(.primary)
-                .keyboardShortcut(.cancelAction)
+            .padding(.top, 28)
+            .welcomeColumn()
+        } actions: {
+            Button {
+                answer(turnOn: true)
+                dismiss()
+            } label: {
+                Text(turnOnTitle)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 464)
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+
+            // Neutral: red is for the one primary action.
+            Button {
+                answer(turnOn: false)
+                dismiss()
+            } label: {
+                Text("Not Now")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .tint(.primary)
+            .keyboardShortcut(.cancelAction)
         }
-        .background { StrobeTheme.background.ignoresSafeArea() }
         .onDisappear {
             // Closed without an answer: the same as Not Now.
             if pendingPrompt != nil {
                 answer(turnOn: false)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        switch prompt {
+        case .returningUser:
+            SyncedDevices()
+        case .newAccount:
+            // Nothing is in step here yet, so no devices.
+            Image(systemName: "icloud")
+                .font(.system(size: 88, weight: .thin))
+                .foregroundStyle(CoverTone.ember.foil)
+                .accessibilityHidden(true)
         }
     }
 
@@ -163,6 +153,83 @@ struct SyncPromptView: View {
                 ),
             ]
         }
+    }
+}
+
+/// An iPad, a Mac, and an iPhone, each open to the same book at the same
+/// place.
+private struct SyncedDevices: View {
+    /// Picked for its cover: ink blue with a sunburst, which stands out from
+    /// the ember light.
+    private static let book = UUID(uuid: (2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34))
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            screen(width: 78, height: 106, cornerRadius: 9, coverWidth: 42)
+            mac
+            screen(width: 48, height: 98, cornerRadius: 11, coverWidth: 28)
+        }
+        // A picture, the same whichever way the interface reads.
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
+    }
+
+    private var mac: some View {
+        VStack(spacing: 0) {
+            screen(width: 150, height: 98, cornerRadius: 7, coverWidth: 40)
+            // The keyboard half, seen edge on.
+            UnevenRoundedRectangle(
+                topLeadingRadius: 0,
+                bottomLeadingRadius: 4,
+                bottomTrailingRadius: 4,
+                topTrailingRadius: 0,
+                style: .continuous
+            )
+            .fill(Color(white: 0.34))
+            .frame(width: 174, height: 6)
+        }
+    }
+
+    private func screen(width: CGFloat, height: CGFloat, cornerRadius: CGFloat, coverWidth: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return VStack(spacing: 8) {
+            cover(width: coverWidth)
+            progress(width: coverWidth)
+        }
+        .frame(width: width, height: height)
+        .background {
+            RadialGradient(
+                colors: [CoverTone.tone(for: Self.book).glow, StrobeTheme.background],
+                center: .top,
+                startRadius: 0,
+                endRadius: height
+            )
+        }
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(Color(white: 0.34), lineWidth: 1.5)
+        }
+    }
+
+    /// Drawn at one size and scaled, so the smallest screen shows the same
+    /// pattern as the others rather than plain cloth.
+    private func cover(width: CGFloat) -> some View {
+        let drawnWidth: CGFloat = 60
+        return DocumentCover(id: Self.book, title: "", kind: .epub, showsText: false)
+            .frame(width: drawnWidth, height: drawnWidth * 1.5)
+            .scaleEffect(width / drawnWidth)
+            .frame(width: width, height: width * 1.5)
+    }
+
+    private func progress(width: CGFloat) -> some View {
+        Capsule()
+            .fill(.white.opacity(0.2))
+            .frame(width: width, height: 2.5)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(StrobeTheme.accent)
+                    .frame(width: width * 0.4)
+            }
     }
 }
 

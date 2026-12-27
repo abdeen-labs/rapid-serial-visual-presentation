@@ -1,6 +1,10 @@
 import SwiftUI
 import SwiftData
 import os
+#if os(iOS)
+import CoreText
+import UIKit
+#endif
 
 /// The app entry point. Bootstraps the SwiftData model container
 /// and displays a diagnostic error view if persistence initialization fails.
@@ -20,6 +24,9 @@ struct StrobeApp: App {
     /// Adds articles and text shared from other apps to the library.
     private let shareInboxImporter: ShareInboxImporter?
     @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    #endif
 
     init() {
         ReaderSettings.migrate()
@@ -165,3 +172,46 @@ private struct StartupFailureView: View {
         }
     }
 }
+
+#if os(iOS)
+/// Sets the look of large navigation titles. Here rather than in
+/// `StrobeApp.init`, which runs before the application exists to say how
+/// large the user's text is.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        Self.setLargeTitleFont()
+        return true
+    }
+
+    /// Sets large navigation titles, such as Library, in Fraunces.
+    ///
+    /// SwiftUI has no way to change a navigation title's font, so this goes
+    /// through UIKit's appearance proxy, before any bar is made. It sets the
+    /// text attributes alone, not a `UINavigationBarAppearance`, which would
+    /// also take over the bar's background and its Liquid Glass. The font is
+    /// drawn as `StrobeTheme.displayFont(fixedSize:)` draws it, for a
+    /// headline's size, and grows with Dynamic Type up to what fits a bar.
+    private static func setLargeTitleFont() {
+        let name = "Fraunces-SemiBold"
+        let size: CGFloat = 36
+        // A descriptor for a missing font quietly gives another one.
+        guard UIFont(name: name, size: size) != nil else { return }
+        let variation: [NSNumber: NSNumber] = [
+            NSNumber(value: StrobeTheme.axisTag("opsz")): NSNumber(value: StrobeTheme.opticalSize(for: size)),
+            NSNumber(value: StrobeTheme.axisTag("wght")): 600,
+            NSNumber(value: StrobeTheme.axisTag("SOFT")): 0,
+            NSNumber(value: StrobeTheme.axisTag("WONK")): 0,
+        ]
+        let descriptor = UIFontDescriptor(name: name, size: size).addingAttributes([
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): variation
+        ])
+        let font = UIFont(descriptor: descriptor, size: size)
+        UINavigationBar.appearance().largeTitleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font, maximumPointSize: 54)
+        ]
+    }
+}
+#endif
