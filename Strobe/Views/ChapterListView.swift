@@ -76,6 +76,7 @@ struct ChapterListView: View {
         .focused($pageFocused)
         .onAppear { pageFocused = true }
         .marksDocumentOpen(document.id)
+        .onscreenDocument(document.id)
         // Works out the document's pace before the reader opens, so it
         // starts at the document's speed with the timing settings counted.
         .task(id: ReadingPace.shared.key(for: document)) {

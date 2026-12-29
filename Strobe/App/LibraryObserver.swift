@@ -2,10 +2,11 @@ import Foundation
 import SwiftData
 import WidgetKit
 import AppIntents
+import CoreSpotlight
 
 /// Keeps what Strobe shows outside the app in step with the library: the
-/// Continue Reading widget's snapshot and cover thumbnail, and the document
-/// titles Siri recognizes in shortcut phrases.
+/// Continue Reading widget's snapshot and cover thumbnail, the documents in
+/// Spotlight, and the document titles Siri recognizes in shortcut phrases.
 ///
 /// Refreshes after every save to the library, from any context. Reading
 /// progress, imports, renames, deletions, and synced changes all save.
@@ -74,6 +75,9 @@ final class LibraryObserver {
         }
         publish(snapshot)
         updateShortcutTitlesIfNeeded(for: documents)
+        if #available(iOS 18.0, macOS 15.0, *), CSSearchableIndex.isIndexingAvailable() {
+            DocumentSpotlightIndex.shared.update(documents.map { DocumentEntity(document: $0) })
+        }
     }
 
     /// Adds the up-next document's ``ResumePreview``. A new resume position

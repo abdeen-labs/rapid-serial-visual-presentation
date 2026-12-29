@@ -7,7 +7,8 @@ import SwiftData
 struct ContinueReadingIntent: AppIntent {
     static let title: LocalizedStringResource = "Continue Reading"
     static let description = IntentDescription(
-        "Opens the document you were last reading where you left off, or the newest one you haven't started."
+        "Opens the document you were last reading where you left off, or the newest one you haven't started.",
+        searchKeywords: ["resume", "book", "keep reading", "last read"]
     )
     static let openAppWhenRun = true
 
@@ -26,10 +27,13 @@ struct ContinueReadingIntent: AppIntent {
 /// Opens a document's reader at its saved position.
 struct OpenDocumentIntent: OpenIntent {
     static let title: LocalizedStringResource = "Open Document"
-    static let description = IntentDescription("Opens a document in the reader where you left off.")
+    static let description = IntentDescription(
+        "Opens a document from your library in the speed reader where you left off.",
+        searchKeywords: ["book", "article", "read", "resume"]
+    )
     static let openAppWhenRun = true
 
-    @Parameter(title: "Document")
+    @Parameter(title: "Document", description: "The document in your library to open.")
     var target: DocumentEntity
 
     static var parameterSummary: some ParameterSummary {
@@ -48,11 +52,12 @@ struct OpenDocumentIntent: OpenIntent {
 struct ReadTextIntent: AppIntent {
     static let title: LocalizedStringResource = "Speed Read Text"
     static let description = IntentDescription(
-        "Adds text to your library as a new document and opens it in the reader."
+        "Adds text to your library as a new document and opens it in the speed reader.",
+        searchKeywords: ["add text", "RSVP", "read this", "article"]
     )
     static let openAppWhenRun = true
 
-    @Parameter(title: "Text", requestValueDialog: "What do you want to read?")
+    @Parameter(title: "Text", description: "The full text to read, as plain text.", requestValueDialog: "What do you want to read?")
     var text: String
 
     @Parameter(title: "Title", description: "Leave empty to title it with the date and time.")
@@ -102,7 +107,8 @@ struct ReadTextIntent: AppIntent {
 struct GetReadingProgressIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Reading Progress"
     static let description = IntentDescription(
-        "Tells you how far along you are in a document and how long it takes to finish, and returns the percentage read."
+        "Tells you how far along you are in a document and how long it takes to finish, and returns the percentage read.",
+        searchKeywords: ["book", "time left", "percent", "how far", "how much is left"]
     )
 
     @Parameter(title: "Document", description: "Leave empty for the document you're reading now.")
@@ -140,3 +146,20 @@ struct GetReadingProgressIntent: AppIntent {
         return .result(value: status.percent, dialog: dialog)
     }
 }
+
+// MARK: - Siri
+
+// Lets Siri choose these intents for a request in its own words. Each is an
+// extension, so the intents stay in Shortcuts on earlier releases.
+
+@available(iOS 27.3, macOS 27.3, *)
+extension ContinueReadingIntent: ToolIntent {}
+
+@available(iOS 27.3, macOS 27.3, *)
+extension OpenDocumentIntent: ToolIntent {}
+
+@available(iOS 27.3, macOS 27.3, *)
+extension ReadTextIntent: ToolIntent {}
+
+@available(iOS 27.3, macOS 27.3, *)
+extension GetReadingProgressIntent: ToolIntent {}

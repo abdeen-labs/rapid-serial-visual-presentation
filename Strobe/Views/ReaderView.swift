@@ -445,6 +445,7 @@ struct ReaderView: View {
             updateNowPlayingItem()
         }
         .marksDocumentOpen(document.id)
+        .onscreenDocument(document.id)
         .keepsVoiceModelLoaded(holdsVoiceModel)
         // Only while the words can be seen: a voice reading on in an
         // inactive scene, as on a Mac behind another app, lets the screen
@@ -580,6 +581,7 @@ struct ReaderView: View {
             // The cover hides the reader, which counts as closing it.
             PassageView(document: document, engine: engine)
                 .marksDocumentOpen(document.id)
+                .onscreenDocument(document.id)
                 .keepsVoiceModelLoaded(holdsVoiceModel)
         }
         // A sheet leaves the reader open beneath it, and the settings
