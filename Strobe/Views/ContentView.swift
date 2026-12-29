@@ -27,7 +27,8 @@ struct ContentView: View {
     @AppStorage(ReaderSettings.Keys.didCompactLegacyWordStorage) private var didCompactLegacyWordStorage = false
     @AppStorage(LibrarySortOrder.storageKey) private var librarySortOrderRaw = LibrarySortOrder.defaultValue.rawValue
 
-    @State private var isImporting = false
+    /// The file picker and the sheets that the File menu opens too.
+    @State private var actions = LibraryActions()
     @State private var isProcessingImport = false
     @State private var importFileName = ""
     @State private var importTask: Task<Void, Never>?
@@ -37,8 +38,6 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showStatistics = false
     @State private var showWelcome = false
-    @State private var showTextInput = false
-    @State private var showAddArticle = false
     @State private var documentPendingDeletion: Document?
     @State private var documentPendingRename: Document?
     /// The document whose cover is being edited (`CoverEditor`).
@@ -114,8 +113,8 @@ struct ContentView: View {
     /// Whether a waiting sync question can be asked: after the welcome, on
     /// the library itself (never over the reader), with nothing else up.
     private var canAskAboutSync: Bool {
-        hasSeenTutorial && !showWelcome && !showSettings && !showStatistics && !showTextInput
-            && !showAddArticle && !isImporting && !isReviewingDuplicates && navigationPath.isEmpty
+        hasSeenTutorial && !showWelcome && !showSettings && !showStatistics && !actions.showTextInput
+            && !actions.showAddArticle && !actions.isImporting && !isReviewingDuplicates && navigationPath.isEmpty
             && documentPendingRename == nil && documentPendingDeletion == nil
             && documentPendingCoverEdit == nil && documentPendingAuthorEdit == nil
             && importError == nil && persistenceError == nil
@@ -124,8 +123,8 @@ struct ContentView: View {
     /// Whether File ▸ Add Article… can open its sheet: not over another
     /// sheet or the file picker, where it couldn't show.
     private var canOpenAddArticle: Bool {
-        !showWelcome && !showSettings && !showStatistics && !showTextInput && !showAddArticle
-            && !isImporting && !isReviewingDuplicates && documentPendingCoverEdit == nil
+        !showWelcome && !showSettings && !showStatistics && !actions.showTextInput && !actions.showAddArticle
+            && !actions.isImporting && !isReviewingDuplicates && documentPendingCoverEdit == nil
             && documentPendingAuthorEdit == nil
     }
 
@@ -139,8 +138,8 @@ struct ContentView: View {
     /// welcome and any sync question, with no file picker, text entry, or
     /// alert up.
     private var canTakeOpenedFiles: Bool {
-        hasSeenTutorial && !showWelcome && pendingSyncPrompt == nil && !showTextInput && !showAddArticle
-            && !isImporting && documentPendingRename == nil && documentPendingDeletion == nil
+        hasSeenTutorial && !showWelcome && pendingSyncPrompt == nil && !actions.showTextInput && !actions.showAddArticle
+            && !actions.isImporting && documentPendingRename == nil && documentPendingDeletion == nil
             && documentPendingCoverEdit == nil && documentPendingAuthorEdit == nil
             && importError == nil && persistenceError == nil
     }
@@ -181,11 +180,11 @@ struct ContentView: View {
                 requestReviewIfDue(atDepth: newCount)
             }
         }
-        .focusedSceneValue(\.libraryActions, LibraryActions(
-            importFile: { isImporting = true },
-            newText: { showTextInput = true },
-            addArticle: canOpenAddArticle ? { showAddArticle = true } : nil
-        ))
+        .focusedSceneValue(actions)
+        .importsFileWithKeyboard(actions)
+        .onChange(of: canOpenAddArticle, initial: true) { _, canOpen in
+            actions.canAddArticle = canOpen
+        }
         #if os(iOS)
         // On macOS, settings open in the standard Settings window (Cmd+,).
         .sheet(isPresented: $showSettings) {
@@ -195,10 +194,10 @@ struct ContentView: View {
         .welcomeSheet(isPresented: $showWelcome)
         .syncPrompt(canAsk: canAskAboutSync)
         .whatsNewAfterUpdate(canShow: canShowWhatsNew)
-        .sheet(isPresented: $showTextInput) {
+        .sheet(isPresented: $actions.showTextInput) {
             TextInputView()
         }
-        .sheet(isPresented: $showAddArticle) {
+        .sheet(isPresented: $actions.showAddArticle) {
             AddArticleView { file in
                 importQueue.enqueue(.init(url: file, deleteAfterImport: true))
                 startNextImport()
@@ -211,7 +210,7 @@ struct ContentView: View {
             StatisticsView()
         }
         .fileImporter(
-            isPresented: $isImporting,
+            isPresented: $actions.isImporting,
             allowedContentTypes: DocumentImportPipeline.supportedContentTypes,
             allowsMultipleSelection: true
         ) { result in
@@ -380,8 +379,8 @@ struct ContentView: View {
 
     private var emptyLibrary: some View {
         EmptyLibraryView(
-            importFile: { isImporting = true },
-            newText: { showTextInput = true }
+            importFile: { actions.isImporting = true },
+            newText: { actions.showTextInput = true }
         )
     }
 
@@ -468,17 +467,17 @@ struct ContentView: View {
     private var addMenu: some View {
         Menu {
             Button {
-                isImporting = true
+                actions.isImporting = true
             } label: {
                 Label("Import File…", systemImage: "doc.badge.plus")
             }
             Button {
-                showTextInput = true
+                actions.showTextInput = true
             } label: {
                 Label("New Text…", systemImage: "text.cursor")
             }
             Button {
-                showAddArticle = true
+                actions.showAddArticle = true
             } label: {
                 Label("Add Article…", systemImage: "link")
             }

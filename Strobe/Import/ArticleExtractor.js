@@ -15,9 +15,12 @@ var StrobeArticle = (function () {
     // category links.
     var PROSE = "p, h1, h2, h3, h4, h5, h6, blockquote";
     // Page furniture: never part of the article. Tables are skipped too, as
-    // they are in EPUBs; read a word at a time, they're noise.
+    // they are in EPUBs; read a word at a time, they're noise. "until-found"
+    // marks the closed sections of an article (as on Wikipedia's phone site),
+    // which are part of it. That site's Article and Talk tabs are a plain list.
     var SKIPPED = "nav, aside, footer, form, figure, table, button, dialog, noscript, script, style, template, " +
-        "[role=navigation], [role=complementary], [role=contentinfo], [aria-hidden=true], [hidden]";
+        "[role=navigation], [role=complementary], [role=contentinfo], [aria-hidden=true], [hidden]:not([hidden=until-found i]), " +
+        ".minerva__tab-container";
     var JUNK_NAME = /(^|[\s_-])(ad|ads|advert|banner|breadcrumbs?|caption|carousel|comments?|cookie|footer|gallery|masthead|menu|newsletter|paywall|promo|related|share|sharing|sidebar|signup|slideshow|social|sponsored|subscribe|toolbar)([\s_-]|$)/i;
     // Between a headline and the site name in a page title.
     var TITLE_SEPARATORS = [" | ", " - ", " \u2013 ", " \u2014 ", " \u00b7 ", " :: "];
@@ -116,6 +119,26 @@ var StrobeArticle = (function () {
         return top || best || document.body;
     }
 
+    // A block's text as it shows. Browsers don't lay out a closed section
+    // (hidden="until-found"), so innerText is empty there; its text is put
+    // together from what the page's styles don't hide.
+    function blockText(block) {
+        if (block.innerText.trim() || !block.closest("[hidden=until-found i]")) return block.innerText;
+        var walker = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode: function (node) {
+                return node.nodeType === Node.ELEMENT_NODE && getComputedStyle(node).display === "none"
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        var text = "";
+        while (walker.nextNode()) {
+            var node = walker.currentNode;
+            if (node.nodeType === Node.TEXT_NODE) text += node.data;
+            else if (node.matches("br, li, p, div, dd, dt")) text += "\n";
+        }
+        return text;
+    }
+
     function articleText(root) {
         if (!root) return "";
         var paragraphs = [];
@@ -128,7 +151,8 @@ var StrobeArticle = (function () {
                 root.contains(block.parentElement.closest(BLOCKS))) continue;
             if (isSkipped(block, root)) continue;
             if (block.getClientRects().length === 0 && !block.matches(PROSE)) continue;
-            var text = block.matches("pre") ? block.innerText.trim() : collapse(block.innerText.replace(FOOTNOTE, ""));
+            var shown = blockText(block);
+            var text = block.matches("pre") ? shown.trim() : collapse(shown.replace(FOOTNOTE, ""));
             if (!text || text === last) continue;
             paragraphs.push(text);
             last = text;

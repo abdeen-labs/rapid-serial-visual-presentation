@@ -174,16 +174,26 @@ private struct StartupFailureView: View {
 }
 
 #if os(iOS)
-/// Sets the look of large navigation titles. Here rather than in
+/// Sets the look of large navigation titles, and clears the menu bar of what
+/// Strobe doesn't use. The titles are set here rather than in
 /// `StrobeApp.init`, which runs before the application exists to say how
 /// large the user's text is.
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
         willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Self.setLargeTitleFont()
         return true
+    }
+
+    /// Takes the system's Open… out of the File menu. iOS adds it for the
+    /// document types Strobe declares, but it opens nothing here, and its ⌘O
+    /// is Import File's.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+        builder.remove(menu: .open)
     }
 
     /// Sets large navigation titles, such as Library, in Fraunces.

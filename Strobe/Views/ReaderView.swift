@@ -476,6 +476,15 @@ struct ReaderView: View {
                 persistState(pauseEngine: !readsOnUnseen(in: newPhase), touchLastReadDate: false)
             }
         }
+        // A voice can read on for hours behind the lock screen or another app
+        // with nothing else to save its place, and the system can close the
+        // app meanwhile without a word.
+        .task(id: engine.isPlaying && scenePhase != .active) {
+            guard engine.isPlaying, scenePhase != .active else { return }
+            while (try? await Task.sleep(for: Self.unseenSaveInterval)) != nil {
+                persistState(pauseEngine: false, touchLastReadDate: true)
+            }
+        }
         .onChange(of: showPassage) { _, isShowing in
             // Tapping a word in the passage view seeks the engine — if the
             // completion overlay was up, it's stale once the position left
@@ -1249,6 +1258,9 @@ struct ReaderView: View {
     }
 
     // MARK: - Persistence
+
+    /// How often the place is saved while a voice reads on unseen.
+    private static let unseenSaveInterval: Duration = .seconds(60)
 
     private func persistState(pauseEngine: Bool, touchLastReadDate: Bool) {
         // Before the async load completes the engine holds no words and index
