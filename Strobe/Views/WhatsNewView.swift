@@ -144,9 +144,21 @@ extension WhatsNew.Requirement {
         switch self {
         case .readAloud: KokoroVoiceModel.isOffered
         case .readAloudInBackground: KokoroVoiceModel.isOffered && KokoroVoiceModel.rendersInBackground
+        case .longLineVocoder: KokoroVoiceModel.isOffered && KokoroVoiceModel.needsLongLineVocoder
         case .iOSDevice: Self.isiOSDevice
+        case .iPad: Self.isiPad
         case .mac: !Self.isiOSDevice
+        case .siriRequests: if #available(iOS 27.3, macOS 27.3, *) { true } else { false }
+        case .spotlight: if #available(iOS 18.0, macOS 15.0, *) { true } else { false }
         }
+    }
+
+    @MainActor private static var isiPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
     }
 
     nonisolated private static var isiOSDevice: Bool {

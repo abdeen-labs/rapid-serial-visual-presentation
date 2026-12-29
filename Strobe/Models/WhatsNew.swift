@@ -27,10 +27,21 @@ nonisolated enum WhatsNew {
         /// Reading aloud is offered here and goes on in the background
         /// (`KokoroVoiceModel.rendersInBackground`).
         case readAloudInBackground
+        /// Reading aloud is offered here, and long lines need a vocoder of
+        /// their own (`KokoroVoiceModel.needsLongLineVocoder`).
+        case longLineVocoder
         /// An iPhone or iPad rather than a Mac.
         case iOSDevice
+        /// An iPad.
+        case iPad
         /// A Mac.
         case mac
+        /// Siri takes requests in the person's own words (iOS and macOS
+        /// 27.3 and later).
+        case siriRequests
+        /// Spotlight finds the library's documents (iOS 18, macOS 15, and
+        /// later).
+        case spotlight
     }
 
     struct Release: Hashable, Sendable, Identifiable {
@@ -52,6 +63,43 @@ nonisolated enum WhatsNew {
 
     /// Every release, newest first.
     static let releases: [Release] = [
+        Release(version: "3.11", items: [
+            Item(
+                symbol: "magnifyingglass",
+                title: "Your Library in Spotlight",
+                detail: "Search your device for a title or an author, and open the document where you left off.",
+                requirement: .spotlight
+            ),
+            Item(
+                symbol: "sparkles",
+                title: "Ask Siri in Your Own Words",
+                detail: "Ask to pick up a book, hear how much is left, or speed read some text, without an exact phrase.",
+                requirement: .siriRequests
+            ),
+            Item(
+                symbol: "speaker.wave.2",
+                title: "Clearer Long Sentences",
+                detail: "The voice that reads aloud no longer garbles the start of a long sentence on this device. If you have it already, it updates with a 49 MB download.",
+                requirement: .longLineVocoder
+            ),
+            Item(
+                symbol: "bookmark",
+                title: "Your Place, Kept",
+                detail: "Listening in the background saves your place as it goes, even if the system closes Strobe.",
+                requirement: .readAloudInBackground
+            ),
+            Item(
+                symbol: "safari",
+                title: "Whole Articles",
+                detail: "Articles from sites that fold their sections closed, such as Wikipedia on iPhone, come in complete."
+            ),
+            Item(
+                symbol: "ipad",
+                title: "File Menu on iPad",
+                detail: "New Text, Import File, and Add Article are back in the File menu, with their keyboard shortcuts.",
+                requirement: .iPad
+            ),
+        ]),
         Release(version: "3.10", items: [
             Item(
                 symbol: "sparkles",

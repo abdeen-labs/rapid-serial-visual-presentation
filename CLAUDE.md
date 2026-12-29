@@ -196,7 +196,7 @@ Strobe/
 StrobeWidget/     Continue Reading widget extension: the widget, its views, Info.plist, entitlements, assets
 StrobeShare/      Share extension: ShareViewController (principal class), ShareView/ShareModel (the sheet), SharedContentLoader (the page reader and script it uses are in Strobe/Import/)
 Promo/            The video ad (render.js, scene.html), the App Store screenshot compositor (store.js, store.html), and the creative-asset one (creative.js, creative.html)
-AppStore/         Screenshots/<device>/ and Creative/ for App Store Connect, Captures/ for the raw screens store.js and creative.js compose
+AppStore/         Screenshots/<device>/ and Creative/ for App Store Connect, Captures/ for the raw screens store.js and creative.js compose, app-store-listing.md for the store text alone (no rankings, ratings, or competitor notes: the repo is public)
 Scripts/          Build-phase scripts (strip-unused-fluidaudio-resources.sh)
 ```
 

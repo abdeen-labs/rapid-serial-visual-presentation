@@ -244,6 +244,19 @@ struct WhatsNewTests {
         #expect(background.requirement == .readAloudInBackground)
     }
 
+    /// 3.11's items that only some devices have.
+    @Test(arguments: [
+        ("Your Library in Spotlight", WhatsNew.Requirement.spotlight),
+        ("Ask Siri in Your Own Words", .siriRequests),
+        ("Clearer Long Sentences", .longLineVocoder),
+        ("Your Place, Kept", .readAloudInBackground),
+        ("File Menu on iPad", .iPad),
+    ])
+    func newItemsOnlyShowWhereTheyApply(title: String, requirement: WhatsNew.Requirement) throws {
+        let item = try #require(WhatsNew.releases.flatMap(\.items).first { $0.title == title })
+        #expect(item.requirement == requirement)
+    }
+
     @Test func hidingThePointerOnlyShowsOnAMac() throws {
         let pointer = try #require(WhatsNew.releases.flatMap(\.items).first { $0.title == "Pointer Out of the Way" })
         #expect(pointer.requirement == .mac)
