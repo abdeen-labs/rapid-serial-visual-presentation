@@ -150,8 +150,11 @@ struct GetReadingProgressIntent: AppIntent {
 // MARK: - Siri
 
 // Lets Siri choose these intents for a request in its own words. Each is an
-// extension, so the intents stay in Shortcuts on earlier releases.
+// extension, so the intents stay in Shortcuts on earlier releases. The
+// protocol is new in the iOS and macOS 27.3 SDKs, and Xcodes before 27.3
+// build without it.
 
+#if canImport(AppIntents, _version: 301.2.12.2)
 @available(iOS 27.3, macOS 27.3, *)
 extension ContinueReadingIntent: ToolIntent {}
 
@@ -163,3 +166,4 @@ extension ReadTextIntent: ToolIntent {}
 
 @available(iOS 27.3, macOS 27.3, *)
 extension GetReadingProgressIntent: ToolIntent {}
+#endif
