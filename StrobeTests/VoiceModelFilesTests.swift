@@ -47,6 +47,52 @@ struct VoiceModelFilesTests {
         #expect(!installation.isCurrent)
     }
 
+    /// The first pin's files are all in this build's model, so an install
+    /// from it is whole where long lines need no second vocoder, and
+    /// elsewhere keeps its files and downloads only that.
+    @Test func anInstallFromTheFirstPinLacksOnlyTheLongLineVocoder() throws {
+        let data = Data(#"{"sharesCompiledWeights":true}"#.utf8)
+        let first = try JSONDecoder().decode(Installation.self, from: data)
+        #expect(first.hasSameFiles)
+        #expect(!first.hasLongLineVocoder)
+        #expect(first.isComplete(needsLongLineVocoder: false))
+        #expect(!first.isComplete(needsLongLineVocoder: true))
+    }
+
+    /// As when a Mac's files move to one with a newer chip.
+    @Test(arguments: [true, false])
+    func anInstallWithTheLongLineVocoderIsWholeAnywhere(needsLongLineVocoder: Bool) {
+        let installation = Installation(sharesCompiledWeights: true, hasLongLineVocoder: true)
+        #expect(installation.isComplete(needsLongLineVocoder: needsLongLineVocoder))
+    }
+
+    @Test func anInstallFromAnUnknownCommitDownloadsAgain() {
+        let unknown = Installation(sharesCompiledWeights: true, modelRevision: "0123456789abcdef0123456789abcdef01234567")
+        #expect(!unknown.hasSameFiles)
+        #expect(!unknown.isComplete(needsLongLineVocoder: false))
+    }
+
+    /// FluidAudio empties a folder marked with another commit before it
+    /// downloads into it, so both folders are marked with this build's.
+    @Test func anUpdateMarksTheFilesItKeeps() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repository = KokoroVoiceModel.repositoryDirectory(in: folder)
+        let frontend = KokoroVoiceModel.frontendDirectory(in: folder)
+        try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
+        try Data("heart".utf8).write(to: repository.appending(path: "af_heart.bin"))
+        try Data(KokoroVoiceModel.firstModelRevision.utf8)
+            .write(to: repository.appending(path: KokoroVoiceModel.revisionMarkerName))
+
+        KokoroVoiceModel.keepFilesForUpdate(in: folder)
+
+        let marker = try String(contentsOf: repository.appending(path: KokoroVoiceModel.revisionMarkerName), encoding: .utf8)
+        #expect(marker == "\(KokoroVoiceModel.modelRevision)\n")
+        #expect(try Data(contentsOf: repository.appending(path: "af_heart.bin")) == Data("heart".utf8))
+        // A folder that isn't there isn't made.
+        #expect(!FileManager.default.fileExists(atPath: frontend.path))
+    }
+
     @Test func theRecordIsKeptInTheModelsFolder() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

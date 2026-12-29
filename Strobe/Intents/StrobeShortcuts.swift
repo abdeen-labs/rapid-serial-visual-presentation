@@ -22,7 +22,7 @@ struct StrobeShortcuts: AppShortcutsProvider {
                 "Read \(\.$target) in \(.applicationName)",
                 "Open a document in \(.applicationName)",
             ],
-            shortTitle: "Open Document",
+            shortTitle: "Speed Read Document",
             systemImageName: "book.closed"
         )
         AppShortcut(

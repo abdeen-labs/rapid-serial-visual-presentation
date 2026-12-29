@@ -26,7 +26,7 @@ struct ContinueReadingIntent: AppIntent {
 
 /// Opens a document's reader at its saved position.
 struct OpenDocumentIntent: OpenIntent {
-    static let title: LocalizedStringResource = "Open Document"
+    static let title: LocalizedStringResource = "Speed Read Document"
     static let description = IntentDescription(
         "Opens a document from your library in the speed reader where you left off.",
         searchKeywords: ["book", "article", "read", "resume"]

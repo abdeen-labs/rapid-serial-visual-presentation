@@ -14,7 +14,8 @@ import os
 /// (``isOffered``).
 ///
 /// The files live in `Voices` in Application Support, kept out of backups
-/// since they can always be downloaded again: the model's seven stages, the
+/// since they can always be downloaded again: the model's seven stages, a
+/// second vocoder where long lines need it (``needsLongLineVocoder``), the
 /// English text frontend (a pronunciation lexicon and a small
 /// spelling-to-sound model), and a voice pack for each voice offered
 /// (``KokoroVoices/all``), so every one reads offline. A voice offered since
@@ -25,7 +26,8 @@ import os
 ///
 /// A finished install records which of the model's commits it holds
 /// (``Installation``). One from a build that pinned another downloads this
-/// build's model before it loads.
+/// build's model before it loads, or only what it lacks when the files it
+/// has are the same (``revisionsWithSameFiles``).
 ///
 /// Loading is shared: callers that stop waiting, as a reader does on every
 /// pause, leave it running for the next.
@@ -44,6 +46,21 @@ final class KokoroVoiceModel {
         true
         #endif
     }
+
+    /// Whether this device's chip garbles the start of long lines with the
+    /// model's own vocoder, so they need a second, more precise one
+    /// (`KokoroVocoder_v2`).
+    ///
+    /// The fault is in how Core ML runs the vocoder on a CPU with Arm's
+    /// Scalable Matrix Extension (SME). FluidAudio found it on the A19 Pro,
+    /// A20, and M5, and not on an M1 Max. The second vocoder is slower and
+    /// raised an iPhone 18 Pro's peak memory from about 570 MB to 850, so
+    /// other chips, among them every device with 4 GB of memory, go without.
+    nonisolated static let needsLongLineVocoder: Bool = {
+        var hasSME: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm.FEAT_SME", &hasSME, &size, nil, 0) == 0 && hasSME != 0
+    }()
 
     /// Whether reading aloud is offered here: on a device that can run the
     /// model (``isSupported``), outside China mainland's App Store
@@ -93,9 +110,13 @@ final class KokoroVoiceModel {
     nonisolated static let downloadSize: Int64 =
         filesDownloadSize + Int64(KokoroVoices.all.count - 1) * voicePackDownloadSize
 
-    /// The model with its default voice (82.8 MB) and the text frontend
-    /// (12.0 MB).
-    nonisolated static let filesDownloadSize: Int64 = 94_800_000
+    /// The model with its default voice (82.8 MB), the text frontend
+    /// (12.0 MB), and the vocoder for long lines where it's needed.
+    nonisolated static let filesDownloadSize: Int64 =
+        94_800_000 + (needsLongLineVocoder ? longLineVocoderDownloadSize : 0)
+
+    /// The vocoder for long lines (``needsLongLineVocoder``).
+    nonisolated static let longLineVocoderDownloadSize: Int64 = 49_400_000
 
     /// One more voice: about 2.7 MB of text, kept as 0.5 MB.
     nonisolated static let voicePackDownloadSize: Int64 = 2_670_000
@@ -131,6 +152,9 @@ final class KokoroVoiceModel {
     /// can tell it mustn't load them again.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var hasLoggedAdvisory = false
+    /// Whether an update was cancelled or couldn't download, so the model
+    /// already here reads until the next launch.
+    @ObservationIgnored private var hasPutOffUpdate = false
 
     /// A loaded model's manager, and the generation it loaded in.
     nonisolated private struct Loaded: Sendable {
@@ -154,7 +178,7 @@ final class KokoroVoiceModel {
         self.directory = directory
         self.version = version
         ModelRegistry.revisionOverrides[Self.modelRepository] = Self.modelRevision
-        manager = Self.makeManager(directory: directory, version: version)
+        manager = Self.makeManager(directory: directory, version: version, readsLongLines: true)
         Self.adoptEarlierFrontend(into: directory)
         if let installation = Self.installation(in: directory) {
             state = .installed
@@ -174,9 +198,16 @@ final class KokoroVoiceModel {
     /// pronunciation lexicon. Only the voice packs come from `main`, and the
     /// lexicon too should FluidAudio find it missing once the frontend has
     /// downloaded. Each install records the commit it came from, and one
-    /// from another downloads again before it loads, so a change here
-    /// reaches every install.
-    nonisolated static let modelRevision = "e61d9ee79a01ad4ebf6b3d8bcfe2a03f6b8da105"
+    /// from another updates before it loads, so a change here reaches every
+    /// install. It downloads everything again, unless its commit is in
+    /// ``revisionsWithSameFiles``.
+    nonisolated static let modelRevision = "89102029b6d998c48a76a613805905a9704f1055"
+
+    /// Earlier commits whose files Strobe downloads are the same, byte for
+    /// byte, in ``modelRevision``, which only adds to them. An install from
+    /// one keeps what it has and downloads what it lacks. Check the files
+    /// again whenever ``modelRevision`` changes.
+    nonisolated static let revisionsWithSameFiles: Set<String> = [firstModelRevision]
 
     /// The commit installs came from before they recorded one, which was
     /// the first pinned. Written out, so it stays when ``modelRevision``
@@ -187,17 +218,18 @@ final class KokoroVoiceModel {
         URL.applicationSupportDirectory.appending(path: "Voices", directoryHint: .isDirectory)
     }
 
-    /// A manager that reads every line with the one vocoder installs have.
-    /// Left to choose, FluidAudio downloads a second before the model loads
-    /// (`KokoroVocoder_v2`, 49 MB), for lines of 16 seconds or more, and
-    /// ``modelRevision`` doesn't have it, so the load would fail.
-    private static func makeManager(directory: URL, version: KokoroAneVersion) -> KokoroAneManager {
+    /// A manager for the model in `directory`. With `readsLongLines`, where
+    /// the chip needs it (``needsLongLineVocoder``), FluidAudio reads lines
+    /// of 16 seconds or more with the second vocoder, which loads for the
+    /// first such line. It downloads that as the model loads if it isn't
+    /// there, so an install without it goes without.
+    private static func makeManager(directory: URL, version: KokoroAneVersion, readsLongLines: Bool) -> KokoroAneManager {
         KokoroAneManager(
             variant: .english,
             directory: directory,
             computeUnits: computeUnits,
             version: version,
-            vocoderPrecision: .float16
+            vocoderPrecision: needsLongLineVocoder && readsLongLines ? .automatic : .float16
         )
     }
 
@@ -290,20 +322,31 @@ final class KokoroVoiceModel {
     }
 
     private func performInstall() async {
+        var updates = false
         if let installation = Self.installation(in: directory), !installation.isCurrent {
-            // An older build's model. FluidAudio only checks that files are
-            // there, so it would keep the old ones; they go first, and this
-            // build's download in their place, its progress counted from
-            // nothing.
             Self.logger.info("Updating the voice from \(installation.modelRevision, privacy: .public)")
             state = .downloading(fraction: 0)
-            await deleteFiles()
+            if installation.hasSameFiles, version == .legacy {
+                // The files this build's model has, but for the vocoder for
+                // long lines, which downloads beside them: an older
+                // build's install, or one moved from another Mac.
+                updates = true
+                Self.keepFilesForUpdate(in: directory)
+                manager = Self.makeManager(directory: directory, version: version, readsLongLines: true)
+            } else {
+                // FluidAudio only checks that files are there, so it would
+                // keep the old ones; they go first, and this build's
+                // download in their place, its progress counted from
+                // nothing.
+                await deleteFiles()
+            }
         }
         let wasInstalled = Self.installation(in: directory) != nil
+        let downloads = updates || !wasInstalled
         let manager = manager
         let generation = generation
-        state = wasInstalled ? .preparing : .downloading(fraction: 0)
-        let progress = wasInstalled ? nil : Task { await followDownload() }
+        state = downloads ? .downloading(fraction: 0) : .preparing
+        let progress = downloads ? Task { await followDownload(updating: updates) } : nil
         defer { progress?.cancel() }
         logAdvisory()
         let voices = KokoroVoices.all.map(\.id)
@@ -318,7 +361,16 @@ final class KokoroVoiceModel {
             try await manager.prepareEnglishFrontend()
             try Task.checkCancellation()
             if version == .legacy {
-                try await KokoroAneResourceDownloader.ensureModels(variant: .english, directory: directory)
+                if downloads {
+                    // Asked for directly, since FluidAudio's own check takes
+                    // a stage for downloaded once its folder is there, as
+                    // one that was cut short leaves it.
+                    try await ModelHub.download(
+                        .kokoroAne,
+                        to: directory,
+                        additionalModelNames: Self.needsLongLineVocoder ? [ModelNames.KokoroAne.vocoderFloat32] : []
+                    )
+                }
                 progress?.cancel()
                 try await downloadVoicePacks(voices)
                 state = .preparing
@@ -343,10 +395,18 @@ final class KokoroVoiceModel {
             installedSize = await Self.measuredSizeOffMain(of: directory, sharesWeights: shares)
             isDownloadUnfinished = false
             guard generation == self.generation else { return }
+            hasPutOffUpdate = false
             state = .ready
         } catch {
             guard generation == self.generation else { return }
-            if Task.isCancelled {
+            if updates, Task.isCancelled || Self.isDownloadFailure(error) {
+                // The model already here still reads. The update is tried
+                // again at the next launch.
+                Self.logger.info("Putting off the voice's update: \(error)")
+                hasPutOffUpdate = true
+                self.manager = Self.makeManager(directory: directory, version: version, readsLongLines: false)
+                state = .installed
+            } else if Task.isCancelled {
                 await manager.cleanup()
                 if wasInstalled {
                     state = .installed
@@ -400,9 +460,13 @@ final class KokoroVoiceModel {
     }
 
     /// Estimates the download's progress from the bytes on disk and those
-    /// on their way, about four times a second, until cancelled.
-    private func followDownload() async {
+    /// on their way, about four times a second, until cancelled. An update
+    /// counts only what it adds to the files already there.
+    private func followDownload(updating updates: Bool) async {
         let directory = directory
+        let alreadyThere = updates ? await Self.downloadedBytes(in: directory).bytes : 0
+        let total = Double(updates ? Self.longLineVocoderDownloadSize : Self.downloadSize)
+        let limit = updates ? 0.99 : Double(Self.filesDownloadSize) / total
         var fraction = 0.0
         while !Task.isCancelled {
             let onDisk = await Self.downloadedBytes(in: directory)
@@ -416,8 +480,7 @@ final class KokoroVoiceModel {
                 state = .preparing
                 return
             }
-            let files = Double(Self.filesDownloadSize) / Double(Self.downloadSize)
-            fraction = max(fraction, min(files, Double(onDisk.bytes + receiving) / Double(Self.downloadSize)))
+            fraction = max(fraction, min(limit, Double(onDisk.bytes - alreadyThere + receiving) / total))
             state = .downloading(fraction: fraction)
             try? await Task.sleep(for: .milliseconds(250))
         }
@@ -472,14 +535,14 @@ final class KokoroVoiceModel {
     /// the model for the device's processors, which took 8.5 seconds on an
     /// M3 Pro (FluidAudio measured about 20 on an M1), and again whenever the
     /// system clears that from the caches. A load after that took 0.8
-    /// seconds, warming up included. An older build's model downloads this
-    /// build's first, as ``install()`` does.
+    /// seconds, warming up included. An older build's model updates to this
+    /// build's first, as ``install()`` does, unless that was put off.
     ///
     /// Returns the manager the load made ready, which stays loaded for
     /// whoever renders with it even if the model unloads meanwhile.
     private func load() async throws -> Loaded {
         guard removal == nil else { throw ModelError.removed }
-        if installTask == nil, loadTask == nil, state != .ready,
+        if installTask == nil, loadTask == nil, state != .ready, !hasPutOffUpdate,
            let installation = Self.installation(in: directory), !installation.isCurrent {
             startInstall()
         }
@@ -580,7 +643,7 @@ final class KokoroVoiceModel {
     /// spelling-to-sound model stays loaded: the fresh manager shares it.
     func unload() {
         guard state == .ready, !isBusy, removal == nil else { return }
-        manager = Self.makeManager(directory: directory, version: version)
+        manager = Self.makeManager(directory: directory, version: version, readsLongLines: !hasPutOffUpdate)
         state = .installed
     }
 
@@ -640,7 +703,8 @@ final class KokoroVoiceModel {
     /// or downloading, and frees once the last render with it is done.
     private func startOver() {
         generation += 1
-        manager = Self.makeManager(directory: directory, version: version)
+        hasPutOffUpdate = false
+        manager = Self.makeManager(directory: directory, version: version, readsLongLines: true)
         vocabulary = nil
     }
 
@@ -781,10 +845,17 @@ extension KokoroVoiceModel {
         /// The commit of the model's repository the files came from
         /// (``modelRevision``).
         var modelRevision: String
+        /// Whether the vocoder for long lines was downloaded.
+        var hasLongLineVocoder: Bool
 
-        init(sharesCompiledWeights: Bool, modelRevision: String = KokoroVoiceModel.modelRevision) {
+        init(
+            sharesCompiledWeights: Bool,
+            modelRevision: String = KokoroVoiceModel.modelRevision,
+            hasLongLineVocoder: Bool = KokoroVoiceModel.needsLongLineVocoder
+        ) {
             self.sharesCompiledWeights = sharesCompiledWeights
             self.modelRevision = modelRevision
+            self.hasLongLineVocoder = hasLongLineVocoder
         }
 
         init(from decoder: any Decoder) throws {
@@ -794,11 +865,26 @@ extension KokoroVoiceModel {
             // first one pinned.
             modelRevision = try container.decodeIfPresent(String.self, forKey: .modelRevision)
                 ?? KokoroVoiceModel.firstModelRevision
+            hasLongLineVocoder = try container.decodeIfPresent(Bool.self, forKey: .hasLongLineVocoder) ?? false
         }
 
-        /// Whether the install holds this build's model.
+        /// Whether the install holds all of this build's model that this
+        /// device needs.
         var isCurrent: Bool {
+            isComplete(needsLongLineVocoder: KokoroVoiceModel.needsLongLineVocoder)
+        }
+
+        /// Whether the install holds all of this build's model for a device
+        /// that does or doesn't need the vocoder for long lines.
+        func isComplete(needsLongLineVocoder: Bool) -> Bool {
+            hasSameFiles && (hasLongLineVocoder || !needsLongLineVocoder)
+        }
+
+        /// Whether the install's files are the ones in this build's model,
+        /// which can have more.
+        var hasSameFiles: Bool {
             modelRevision == KokoroVoiceModel.modelRevision
+                || KokoroVoiceModel.revisionsWithSameFiles.contains(modelRevision)
         }
     }
 
@@ -846,6 +932,26 @@ extension KokoroVoiceModel {
         }
         for name in unusedFrontendFiles {
             try? fileManager.removeItem(at: frontend.appending(path: name))
+        }
+    }
+
+    /// Where FluidAudio records the commit a folder's files came from. When
+    /// that isn't the one asked for, it empties the folder before it
+    /// downloads into it.
+    nonisolated static let revisionMarkerName = ".fluidaudio-revision"
+
+    /// Marks an install's files as ``modelRevision``'s, so FluidAudio
+    /// downloads what's missing beside them, and only that. Only for an
+    /// install whose files are the same (``Installation/hasSameFiles``).
+    nonisolated static func keepFilesForUpdate(in directory: URL) {
+        for folder in [repositoryDirectory(in: directory), frontendDirectory(in: directory)]
+        where FileManager.default.fileExists(atPath: folder.path) {
+            do {
+                try Data("\(modelRevision)\n".utf8).write(to: folder.appending(path: revisionMarkerName), options: .atomic)
+            } catch {
+                // Everything downloads again.
+                logger.error("Keeping the voice's files for its update failed: \(error)")
+            }
         }
     }
 
