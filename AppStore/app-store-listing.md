@@ -23,144 +23,144 @@ read,faster,fast,ebook,rapid,serial,visual,focus,wpm,word,study,student,text,doc
 ## Promotional text
 
 ```
-Speed read your own PDFs and EPUBs one word at a time, at up to 1,000 words per minute, or listen as an on-device voice reads along. No ads, no subscription, no account.
+Speed read PDFs, EPUBs, and articles one word at a time up to 1,000 WPM, or listen with an on-device voice. Free, open source, and no ads, subscriptions, or accounts.
 ```
 
 ## Description: iPhone and iPad
 
 ```
-Speed read your own books and documents, one word at a time, or listen as a natural voice reads along. No ads, no subscription, no account.
+Speed read books, documents, and articles one word at a time, or listen with an on-device voice. Free, open source, and no ads, subscriptions, or accounts.
 
-Strobe is a speed reading app for iPhone, iPad, and Mac. It uses Rapid Serial Visual Presentation (RSVP): each word appears in the same spot on screen, so your eyes stay still instead of scanning across lines. Import a PDF, EPUB, Word, rich text, HTML, Markdown, or plain-text file, add an article from Safari or by its link, or paste text, then read at 100 to 1,000 words per minute.
+Strobe is an RSVP (Rapid Serial Visual Presentation) speed reader for iPhone, iPad, and Mac. Each word appears in one spot so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
 
 HOLD TO READ
-• Press and hold to read. Let go to pause.
-• Slide up or down while you read to change speed without losing your place.
+• Hold to read, let go to pause.
+• Slide up or down while reading to change speed.
 • While paused, swipe sideways to step word by word, reread the sentence, or look up a word.
-• Touch with two fingers to keep reading after you let go, or switch to tap to play.
+• Tap with two fingers for hands-free reading, or switch to tap-to-play mode.
 
 READ ALOUD
-• A natural voice reads along as the words show, at up to 450 words per minute.
-• Choose from 15 English voices, American and British.
-• The voice downloads once and runs on your device, even offline.
-• Keep listening with the screen locked, and play or pause from the Lock Screen or headphones (iOS 27 or later).
+• Natural voice synced to the words on screen, up to 450 WPM.
+• Choose from 15 American and British English voices.
+• Download once and run locally on your device, even offline.
+• Listen with the screen locked and control playback from the Lock Screen or headphones (iOS 27 or later).
 
-TIMING THAT FOLLOWS THE TEXT
-• The speed you set is your real speed, with every pause and slowdown counted.
+WORD TIMING
+• Your target WPM is your real reading speed, with pauses and slowdowns counted.
 • Smart Timing keeps longer words on screen a little longer.
-• Punctuation Pauses slow down at sentence ends, commas, dashes, ellipses, and closing quotes, and you set the length of each.
-• Complexity Timing speeds up simple words and slows down complex ones, each by as much as you choose.
-• Ramp Up to Speed starts each session slower and works up to your pace.
+• Punctuation Pauses customize delays at sentence ends, commas, dashes, ellipses, and closing quotes.
+• Complexity Timing speeds up simple words and slows down complex ones, with separate sliders for each.
+• Ramp Up to Speed starts slower and builds to your target speed.
 
-A FIXED POINT FOR YOUR EYES
-• Each word lines up on a highlighted focus letter, its Optimal Recognition Point (ORP), in red or one of six other colors.
-• Show the previous word, the next word, or both, as faintly as you like.
-• Pop Words In springs each word in, like video captions.
+FOCUS & DISPLAY
+• Each word aligns on its Optimal Recognition Point (ORP), highlighted in red or six other colors.
+• Show the previous word, next word, or both with adjustable opacity.
+• Pop Words In animates each word as it appears, similar to video captions.
 
-YOUR LIBRARY
-• EPUBs and PDFs show the book's own cover, and you can choose a photo for any cover.
-• Continue Reading takes you back to your exact word.
-• EPUB contents, PDF bookmarks, and headings in Word, HTML, and Markdown files become chapters, each with its reading time at your speed.
-• Open the full text, search for any word or phrase, and tap a word to resume from there.
-• Page numbers, running headers, and footers are removed on import.
-• Chinese, Japanese, and Korean text is split into words, and Arabic keeps its connected letterforms.
-• iCloud Sync keeps your library, places, and speeds the same on iPhone, iPad, and Mac.
-• Statistics show your time and words read, average session, and real speed.
+LIBRARY & SYNC
+• EPUBs and PDFs show their embedded covers, and you can pick any photo as a custom cover.
+• Continue Reading picks up on the exact word where you stopped.
+• Automatic chapters with reading times from EPUB tables of contents, PDF bookmarks, and Word, HTML, or Markdown headings.
+• Search the full text for any word or phrase and tap a word to jump there.
+• Page numbers, running headers, and footers are stripped on import.
+• Chinese, Japanese, and Korean text is split into words automatically, and Arabic preserves connected letterforms.
+• iCloud Sync keeps your library, reading positions, and speeds synced across iPhone, iPad, and Mac.
+• Reading statistics track total time, words read, average session length, and actual speed.
 
-BEYOND THE APP
-• Share articles and links from Safari and other apps, or open a file with Strobe from Files.
-• Find any document in Spotlight by its title or author.
-• A Continue Reading widget for your Home Screen and Lock Screen.
-• Siri and Shortcuts can continue reading, speed read a document or any text, and tell you your progress. On iOS 27.3 or later, ask in your own words.
+SHARING, SPOTLIGHT & SIRI
+• Share articles and links from Safari and other apps, or open files with Strobe from Files.
+• Search your library in Spotlight by title or author.
+• Continue Reading widget for your Home Screen and Lock Screen.
+• Use Siri and Shortcuts to continue reading, speed read documents or text, and check progress (natural Siri requests on iOS 27.3 or later).
 
-MAKE IT YOURS
+APPEARANCE & CONTROLS
 • Seven fonts, adjustable text size, four text tones, and seven highlight colors.
-• A true black background for OLED screens and reading in the dark.
+• True black background for OLED screens and reading in the dark.
 • Every document remembers its own speed.
-• Keyboard shortcuts on iPad: Space to read, arrow keys to step, ⌘N for new text, ⌘O to import.
-• Works with VoiceOver, Larger Text, and Reduce Motion.
+• iPad keyboard shortcuts: Space to read or pause, arrow keys to step, ⌘N for new text, ⌘O to import, ⌘L to add an article.
+• Supports VoiceOver, Larger Text, and Reduce Motion.
 
-PRIVATE BY DESIGN
-Strobe has no account, ads, analytics, or tracking. Your documents stay on your device, and with iCloud Sync, in your own private iCloud, encrypted. The voice runs on your device, so no text is sent away to be read aloud.
+PRIVACY
+No accounts, ads, analytics, or tracking. Your documents stay on your device, or in your private iCloud account with iCloud Sync enabled. Read Aloud runs locally, so your text never leaves your device.
 
-FREE AND OPEN SOURCE
-Strobe is free, with no subscription or in-app purchases. The source code is public on GitHub under the AGPL 3.0 license.
+FREE & OPEN SOURCE
+Strobe is completely free, with no subscriptions or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
 
-Strobe can't import DRM-protected EPUBs or password-protected PDFs, or read scanned pages that have no text layer. Reading aloud is for English text, on iPhone and iPad models with 4 GB of memory or more.
+Note: Strobe cannot import DRM-protected EPUBs, password-protected PDFs, or scanned PDFs without a text layer. Read Aloud supports English text on iPhone and iPad models with 4 GB of memory or more.
 ```
 
 ## Description: Mac
 
 ```
-Speed read your own books and documents, one word at a time, or listen as a natural voice reads along. No ads, no subscription, no account.
+Speed read books, documents, and articles one word at a time, or listen with an on-device voice. Free, open source, and no ads, subscriptions, or accounts.
 
-Strobe is a speed reading app for iPhone, iPad, and Mac. It uses Rapid Serial Visual Presentation (RSVP): each word appears in the same spot on screen, so your eyes stay still instead of scanning across lines. Import a PDF, EPUB, Word, rich text, HTML, Markdown, or plain-text file, add an article from Safari or by its link, or paste text, then read at 100 to 1,000 words per minute.
+Strobe is an RSVP (Rapid Serial Visual Presentation) speed reader for iPhone, iPad, and Mac. Each word appears in one spot so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
 
-READ FROM THE KEYBOARD OR THE POINTER
-• Press Space to read and Space to pause. The arrow keys step word by word, and Option-Left Arrow rereads the sentence.
-• Or press and hold the pointer to read, let go to pause, and drag up or down to change speed.
+KEYBOARD & MOUSE CONTROLS
+• Press Space to play or pause, use arrow keys to step word by word, and press Option-Left Arrow to reread the sentence.
+• Or click and hold to read, release to pause, and drag up or down to change speed.
 • Look up any word in Dictionary.
-• The pointer hides while you read, and the screen stays awake.
+• The cursor hides automatically while reading, and your screen stays awake.
 
 READ ALOUD
-• A natural voice reads along as the words show, at up to 450 words per minute.
-• Choose from 15 English voices, American and British.
-• The voice downloads once and runs on your Mac, even offline.
-• Keep listening while you work in other apps, and play or pause from Control Center or your headphones.
+• Natural voice synced to the words on screen, up to 450 WPM.
+• Choose from 15 American and British English voices.
+• Download once and run locally on your Mac, even offline.
+• Listen while working in other apps and control playback from Control Center or your headphones.
 
-TIMING THAT FOLLOWS THE TEXT
-• The speed you set is your real speed, with every pause and slowdown counted.
+WORD TIMING
+• Your target WPM is your real reading speed, with pauses and slowdowns counted.
 • Smart Timing keeps longer words on screen a little longer.
-• Punctuation Pauses slow down at sentence ends, commas, dashes, ellipses, and closing quotes, and you set the length of each.
-• Complexity Timing speeds up simple words and slows down complex ones, each by as much as you choose.
-• Ramp Up to Speed starts each session slower and works up to your pace.
+• Punctuation Pauses customize delays at sentence ends, commas, dashes, ellipses, and closing quotes.
+• Complexity Timing speeds up simple words and slows down complex ones, with separate sliders for each.
+• Ramp Up to Speed starts slower and builds to your target speed.
 
-A FIXED POINT FOR YOUR EYES
-• Each word lines up on a highlighted focus letter, its Optimal Recognition Point (ORP), in red or one of six other colors.
-• Show the previous word, the next word, or both, as faintly as you like.
-• Pop Words In springs each word in, like video captions.
+FOCUS & DISPLAY
+• Each word aligns on its Optimal Recognition Point (ORP), highlighted in red or six other colors.
+• Show the previous word, next word, or both with adjustable opacity.
+• Pop Words In animates each word as it appears, similar to video captions.
 
-YOUR LIBRARY
-• EPUBs and PDFs show the book's own cover, and you can choose a photo for any cover.
-• Continue Reading takes you back to your exact word.
-• EPUB contents, PDF bookmarks, and headings in Word, HTML, and Markdown files become chapters, each with its reading time at your speed.
-• Open the full text, search for any word or phrase, and tap a word to resume from there.
-• Page numbers, running headers, and footers are removed on import.
-• Chinese, Japanese, and Korean text is split into words, and Arabic keeps its connected letterforms.
-• iCloud Sync keeps your library, places, and speeds the same on iPhone, iPad, and Mac.
-• Statistics show your time and words read, average session, and real speed.
+LIBRARY & SYNC
+• EPUBs and PDFs show their embedded covers, and you can pick any photo as a custom cover.
+• Continue Reading picks up on the exact word where you stopped.
+• Automatic chapters with reading times from EPUB tables of contents, PDF bookmarks, and Word, HTML, or Markdown headings.
+• Search the full text for any word or phrase and tap a word to jump there.
+• Page numbers, running headers, and footers are stripped on import.
+• Chinese, Japanese, and Korean text is split into words automatically, and Arabic preserves connected letterforms.
+• iCloud Sync keeps your library, reading positions, and speeds synced across iPhone, iPad, and Mac.
+• Reading statistics track total time, words read, average session length, and actual speed.
 
-BEYOND THE APP
-• Drop files on the library, open them with Strobe from Finder, or share articles and links from Safari and other apps.
-• Find any document in Spotlight by its title or author.
-• A Continue Reading widget for your desktop and Notification Center.
-• Siri and Shortcuts can continue reading, speed read a document or any text, and tell you your progress. On macOS 27.3 or later, ask in your own words.
+SHARING, SPOTLIGHT & SIRI
+• Drag and drop files into your library, open files with Strobe from Finder, or share articles and links from Safari and other apps.
+• Search your library in Spotlight by title or author.
+• Continue Reading widget for your desktop and Notification Center.
+• Use Siri and Shortcuts to continue reading, speed read documents or text, and check progress (natural Siri requests on macOS 27.3 or later).
 
-MAKE IT YOURS
+APPEARANCE & SHORTCUTS
 • Seven fonts, adjustable text size, four text tones, and seven highlight colors.
-• A true black background for reading in the dark.
+• True black background for reading in the dark.
 • Every document remembers its own speed.
-• Keyboard shortcuts: ⌘N for new text, ⌘O to import files, ⌘L to add an article by its link.
-• Works with VoiceOver and Reduce Motion.
+• Keyboard shortcuts: ⌘N for new text, ⌘O to import files, ⌘L to add an article by URL.
+• Supports VoiceOver and Reduce Motion.
 
-PRIVATE BY DESIGN
-Strobe has no account, ads, analytics, or tracking. Your documents stay on your Mac, and with iCloud Sync, in your own private iCloud, encrypted. The voice runs on your Mac, so no text is sent away to be read aloud.
+PRIVACY
+No accounts, ads, analytics, or tracking. Your documents stay on your Mac, or in your private iCloud account with iCloud Sync enabled. Read Aloud runs locally, so your text never leaves your Mac.
 
-FREE AND OPEN SOURCE
-Strobe is free, with no subscription or in-app purchases. The source code is public on GitHub under the AGPL 3.0 license.
+FREE & OPEN SOURCE
+Strobe is completely free, with no subscriptions or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
 
-Strobe can't import DRM-protected EPUBs or password-protected PDFs, or read scanned pages that have no text layer. Reading aloud is for English text.
+Note: Strobe cannot import DRM-protected EPUBs, password-protected PDFs, or scanned PDFs without a text layer. Read Aloud supports English text.
 ```
 
 ## What's New: iPhone and iPad
 
 ```
-• Your Library in Spotlight: Search your iPhone or iPad for a title or an author, and open the document where you left off.
-• Ask Siri in Your Own Words: Pick up a book, hear how much is left, or speed read some text, without an exact phrase (iOS 27.3 or later).
-• Clearer Long Sentences: The voice that reads aloud no longer garbles the start of a long sentence on the newest iPhones and iPads. If you have the voice already, it updates there with a 49 MB download.
+• Spotlight Search: Find documents in Spotlight by title or author and open them right where you left off.
+• Ask Siri Naturally: Ask Siri to resume a book, check how much is left, or speed read text without needing an exact phrase (iOS 27.3 or later).
+• Clearer Long Sentences: Fixed a bug where Read Aloud garbled the start of long sentences on the newest iPhones and iPads. If you already downloaded the voice, it will download a 49 MB update next time you use it.
 
 Fixes:
-• Listening with the screen locked or in another app saves your place as it goes, even if the system closes Strobe.
-• Articles shared from sites that fold their sections closed, such as Wikipedia, come in complete.
-• New Text, Import File, and Add Article are back in the File menu on iPad, with their keyboard shortcuts.
+• Background playback now saves your reading position as you listen, so you won't lose your place if the app closes.
+• Articles with collapsed sections, like mobile Wikipedia pages, now import in full.
+• New Text, Import File, and Add Article are back in the iPad File menu along with their keyboard shortcuts.
 ```

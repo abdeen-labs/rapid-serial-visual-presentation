@@ -246,11 +246,11 @@ struct WhatsNewTests {
 
     /// 3.11's items that only some devices have.
     @Test(arguments: [
-        ("Your Library in Spotlight", WhatsNew.Requirement.spotlight),
-        ("Ask Siri in Your Own Words", .siriRequests),
+        ("Spotlight Search", WhatsNew.Requirement.spotlight),
+        ("Ask Siri Naturally", .siriRequests),
         ("Clearer Long Sentences", .longLineVocoder),
-        ("Your Place, Kept", .readAloudInBackground),
-        ("File Menu on iPad", .iPad),
+        ("Keep Your Place", .readAloudInBackground),
+        ("iPad File Menu", .iPad),
     ])
     func newItemsOnlyShowWhereTheyApply(title: String, requirement: WhatsNew.Requirement) throws {
         let item = try #require(WhatsNew.releases.flatMap(\.items).first { $0.title == title })

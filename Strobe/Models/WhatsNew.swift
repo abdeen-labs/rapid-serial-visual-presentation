@@ -66,37 +66,37 @@ nonisolated enum WhatsNew {
         Release(version: "3.11", items: [
             Item(
                 symbol: "magnifyingglass",
-                title: "Your Library in Spotlight",
-                detail: "Search your device for a title or an author, and open the document where you left off.",
+                title: "Spotlight Search",
+                detail: "Find documents in Spotlight by title or author and open them right where you left off.",
                 requirement: .spotlight
             ),
             Item(
                 symbol: "sparkles",
-                title: "Ask Siri in Your Own Words",
-                detail: "Ask to pick up a book, hear how much is left, or speed read some text, without an exact phrase.",
+                title: "Ask Siri Naturally",
+                detail: "Ask Siri to resume a book, check how much is left, or speed read text without needing an exact phrase.",
                 requirement: .siriRequests
             ),
             Item(
                 symbol: "speaker.wave.2",
                 title: "Clearer Long Sentences",
-                detail: "The voice that reads aloud no longer garbles the start of a long sentence on this device. If you have it already, it updates with a 49 MB download.",
+                detail: "Fixed a bug where Read Aloud garbled the start of long sentences on this device. If you already downloaded the voice, it will download a 49 MB update next time you use it.",
                 requirement: .longLineVocoder
             ),
             Item(
                 symbol: "bookmark",
-                title: "Your Place, Kept",
-                detail: "Listening in the background saves your place as it goes, even if the system closes Strobe.",
+                title: "Keep Your Place",
+                detail: "Background playback now saves your reading position as you listen, so you won't lose your place if the app closes.",
                 requirement: .readAloudInBackground
             ),
             Item(
                 symbol: "safari",
-                title: "Whole Articles",
-                detail: "Articles from sites that fold their sections closed, such as Wikipedia on iPhone, come in complete."
+                title: "Full Web Articles",
+                detail: "Articles with collapsed sections, like mobile Wikipedia pages, now import in full."
             ),
             Item(
                 symbol: "ipad",
-                title: "File Menu on iPad",
-                detail: "New Text, Import File, and Add Article are back in the File menu, with their keyboard shortcuts.",
+                title: "iPad File Menu",
+                detail: "New Text, Import File, and Add Article are back in the File menu along with their keyboard shortcuts.",
                 requirement: .iPad
             ),
         ]),
