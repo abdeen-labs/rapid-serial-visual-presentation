@@ -13,13 +13,11 @@ struct WhatsNewTests {
 
     // MARK: - Versions
 
-    @Test func versionsCompareAsNumbers() throws {
-        let pairs = [("2.10", "2.9"), ("3.0", "2.13"), ("3.2.1", "3.2"), ("3.0.1", "3"), ("10", "9.9.9")]
-        for (newer, older) in pairs {
-            let newerVersion = try #require(Version(newer))
-            let olderVersion = try #require(Version(older))
-            #expect(newerVersion > olderVersion, "\(newer) > \(older)")
-        }
+    @Test(arguments: [("2.10", "2.9"), ("3.0", "2.13"), ("3.2.1", "3.2"), ("3.0.1", "3"), ("10", "9.9.9")])
+    func versionsCompareAsNumbers(newer: String, older: String) throws {
+        let newerVersion = try #require(Version(newer))
+        let olderVersion = try #require(Version(older))
+        #expect(newerVersion > olderVersion)
     }
 
     @Test func trailingZerosDoNotCount() {
@@ -112,10 +110,9 @@ struct WhatsNewTests {
         #expect(Self.versionsShown(running: "2.10", lastSeen: nil) == ["2.10", "2.9", "2.8"])
     }
 
-    @Test func aStoredValueThatIsNotAVersionCountsAsNothingSeen() {
-        for garbage in ["", "banana", "3.0-beta", "v2.9"] {
-            #expect(Self.versionsShown(running: "2.10", lastSeen: garbage) == ["2.10", "2.9", "2.8"], "\(garbage)")
-        }
+    @Test(arguments: ["", "banana", "3.0-beta", "v2.9"])
+    func aStoredValueThatIsNotAVersionCountsAsNothingSeen(garbage: String) {
+        #expect(Self.versionsShown(running: "2.10", lastSeen: garbage) == ["2.10", "2.9", "2.8"])
     }
 
     @Test func aStoredVersionWithoutAnEntryComparesByNumber() {

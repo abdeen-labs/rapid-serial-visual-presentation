@@ -31,10 +31,9 @@ struct ReadAloudAvailabilityTests {
 
     // MARK: - Off
 
-    @Test func offShowsOffWhateverTheModel() {
-        for model in Self.allModelStates {
-            #expect(availability(isEnabled: false, model: model).status == .off, "\(model)")
-        }
+    @Test(arguments: Self.allModelStates)
+    func offShowsOffWhateverTheModel(model: ReadAloudAvailability.ModelState) {
+        #expect(availability(isEnabled: false, model: model).status == .off)
     }
 
     @Test func turningOnWithoutTheVoiceAsksToDownload() {
@@ -113,14 +112,11 @@ struct ReadAloudAvailabilityTests {
 
     // MARK: - Documents not in English
 
-    @Test func otherLanguagesAreExplainedWhateverTheSetting() {
-        for isEnabled in [true, false] {
-            for model in Self.allModelStates {
-                let other = availability(isEnabled: isEnabled, canReadDocument: false, model: model)
-                #expect(other.status == .englishOnly, "\(model)")
-                #expect(other.tap == .explainEnglishOnly, "\(model)")
-            }
-        }
+    @Test(arguments: [true, false], Self.allModelStates)
+    func otherLanguagesAreExplainedWhateverTheSetting(isEnabled: Bool, model: ReadAloudAvailability.ModelState) {
+        let other = availability(isEnabled: isEnabled, canReadDocument: false, model: model)
+        #expect(other.status == .englishOnly)
+        #expect(other.tap == .explainEnglishOnly)
     }
 
     // MARK: - Model state

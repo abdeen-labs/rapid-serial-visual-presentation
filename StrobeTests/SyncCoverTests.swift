@@ -329,15 +329,14 @@ struct SyncCoverTests {
 
     // MARK: - Records and schema
 
-    @Test func coverFingerprintRoundTripsThroughARecord() {
-        for cover in ["abc123", SyncedCover.noCover, nil] {
-            let record = CKRecord(recordType: CloudSyncSchema.RecordType.book, recordID: book.recordID)
-            let fields = bookFields(cover: cover)
-            fields.write(to: record)
-            #expect(BookRecordFields(record: record) == fields)
-            #expect(BookRecordFields(record: record)?.coverFingerprint == cover)
-            #expect(BookRecordFields.coverFingerprint(in: record) == cover)
-        }
+    @Test(arguments: ["abc123", SyncedCover.noCover, nil])
+    func coverFingerprintRoundTripsThroughARecord(cover: String?) {
+        let record = CKRecord(recordType: CloudSyncSchema.RecordType.book, recordID: book.recordID)
+        let fields = bookFields(cover: cover)
+        fields.write(to: record)
+        #expect(BookRecordFields(record: record) == fields)
+        #expect(BookRecordFields(record: record)?.coverFingerprint == cover)
+        #expect(BookRecordFields.coverFingerprint(in: record) == cover)
     }
 
     @Test func schemaSeedSetsTheCoverFingerprint() throws {

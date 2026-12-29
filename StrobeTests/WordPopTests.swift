@@ -57,12 +57,11 @@ struct WordPopTests {
 
     /// Smart timing and pauses keep a word longer, but its pop stays the
     /// length of a plain word's, so the rhythm stays even.
-    @Test func longerWordsPopLikePlainOnes() {
-        for speed in [100, 300, 1000] {
-            let plain = WordPop.duration(wordsPerMinute: speed)
-            #expect(WordPop.duration(wordsPerMinute: speed, wordInterval: Self.baseInterval(speed) * 1.5) == plain)
-            #expect(WordPop.duration(wordsPerMinute: speed, wordInterval: Self.baseInterval(speed)) == plain)
-        }
+    @Test(arguments: [100, 300, 1000])
+    func longerWordsPopLikePlainOnes(speed: Int) {
+        let plain = WordPop.duration(wordsPerMinute: speed)
+        #expect(WordPop.duration(wordsPerMinute: speed, wordInterval: Self.baseInterval(speed) * 1.5) == plain)
+        #expect(WordPop.duration(wordsPerMinute: speed, wordInterval: Self.baseInterval(speed)) == plain)
     }
 
     /// A word complexity timing shows for 0.4 of a base interval pops for
@@ -120,39 +119,37 @@ struct WordPopTests {
     /// settled, grows fast, peaks a little past its size, and settles at it
     /// when the pop's time is up, never going smaller than it started or
     /// past the peak.
-    @Test func popGrowsPastTheWordsSizeAndSettles() {
-        for (speed, frame) in [(100, WordPop.Frame.rest), (300, .rest), (300, Self.midPop), (1000, .rest)] {
-            let (cue, timeline) = Self.timeline(.pop, wordsPerMinute: speed, from: frame)
-            #expect(abs(timeline.duration - cue.duration) < 1e-9, "\(speed) wpm")
-            #expect(abs(timeline.value(time: 0).scale - WordPop.startScale) < 1e-9, "\(speed) wpm")
-            #expect(abs(timeline.value(time: cue.riseDuration).scale - WordPop.peakScale) < 1e-6, "\(speed) wpm")
-            #expect(abs(timeline.value(time: cue.duration).scale - 1) < 1e-6, "\(speed) wpm")
-            // Eased out: a quarter of the way in, well over a quarter grown.
-            let quarter = timeline.value(time: cue.riseDuration / 4).scale
-            #expect(quarter > WordPop.startScale + (WordPop.peakScale - WordPop.startScale) / 2, "\(speed) wpm")
-            var previous = WordPop.startScale
-            for step in 0...100 {
-                let time = cue.duration * Double(step) / 100
-                let frame = timeline.value(time: time)
-                #expect(frame.scale >= WordPop.startScale - 1e-9 && frame.scale <= WordPop.peakScale + 1e-9, "\(speed) wpm, \(time)s")
-                if time <= cue.riseDuration {
-                    #expect(frame.scale >= previous - 1e-9, "\(speed) wpm, \(time)s")
-                } else {
-                    #expect(frame.scale <= previous + 1e-9, "\(speed) wpm, \(time)s")
-                }
-                previous = frame.scale
+    @Test(arguments: [(100, WordPop.Frame.rest), (300, .rest), (300, Self.midPop), (1000, .rest)])
+    func popGrowsPastTheWordsSizeAndSettles(speed: Int, frame: WordPop.Frame) {
+        let (cue, timeline) = Self.timeline(.pop, wordsPerMinute: speed, from: frame)
+        #expect(abs(timeline.duration - cue.duration) < 1e-9)
+        #expect(abs(timeline.value(time: 0).scale - WordPop.startScale) < 1e-9)
+        #expect(abs(timeline.value(time: cue.riseDuration).scale - WordPop.peakScale) < 1e-6)
+        #expect(abs(timeline.value(time: cue.duration).scale - 1) < 1e-6)
+        // Eased out: a quarter of the way in, well over a quarter grown.
+        let quarter = timeline.value(time: cue.riseDuration / 4).scale
+        #expect(quarter > WordPop.startScale + (WordPop.peakScale - WordPop.startScale) / 2)
+        var previous = WordPop.startScale
+        for step in 0...100 {
+            let time = cue.duration * Double(step) / 100
+            let frame = timeline.value(time: time)
+            #expect(frame.scale >= WordPop.startScale - 1e-9 && frame.scale <= WordPop.peakScale + 1e-9, "\(speed) wpm, \(time)s")
+            if time <= cue.riseDuration {
+                #expect(frame.scale >= previous - 1e-9, "\(speed) wpm, \(time)s")
+            } else {
+                #expect(frame.scale <= previous + 1e-9, "\(speed) wpm, \(time)s")
             }
+            previous = frame.scale
         }
     }
 
     /// A word changed while paused, or hidden, shows at rest straight away,
     /// even one caught mid-pop.
-    @Test func stillWordsRestAtOnce() {
-        for frame in [WordPop.Frame.rest, Self.midPop] {
-            let (_, timeline) = Self.timeline(.still, from: frame)
-            #expect(timeline.duration == 0)
-            #expect(timeline.value(time: 0).scale == 1)
-        }
+    @Test(arguments: [WordPop.Frame.rest, Self.midPop])
+    func stillWordsRestAtOnce(frame: WordPop.Frame) {
+        let (_, timeline) = Self.timeline(.still, from: frame)
+        #expect(timeline.duration == 0)
+        #expect(timeline.value(time: 0).scale == 1)
     }
 
     // MARK: - Reader cue
@@ -333,22 +330,21 @@ struct WordPopTests {
     /// Between pops the word, its anchor letter, and its neighbours are
     /// drawn just as without the setting, in either reading direction.
     @MainActor
-    @Test func wordAtRestIsDrawnAsWithoutPops() throws {
+    @Test(arguments: ["reading", "كتاب"])
+    func wordAtRestIsDrawnAsWithoutPops(word: String) throws {
         let suiteName = "WordPopTests.render"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         let cue = WordPop.Cue(trigger: 7, style: .pop, duration: WordPop.duration(wordsPerMinute: 300))
-        for word in ["reading", "كتاب"] {
-            let plain = try Self.settledRender(Stage(word: word, pop: nil, defaults: defaults))
-            let popping = try Self.settledRender(Stage(word: word, pop: cue, defaults: defaults))
-            try #require(plain.count == popping.count, "\(word)")
-            // Scanned only when they differ: tests build without
-            // optimization, where a byte-by-byte scan is slow.
-            guard plain != popping else { continue }
-            // A channel moving by more than this is a change; rendering can
-            // vary by a few levels from run to run.
-            let changed = zip(plain, popping).filter { abs(Int($0) - Int($1)) > 32 }.count
-            #expect(changed == 0, "\(word)")
-        }
+        let plain = try Self.settledRender(Stage(word: word, pop: nil, defaults: defaults))
+        let popping = try Self.settledRender(Stage(word: word, pop: cue, defaults: defaults))
+        try #require(plain.count == popping.count)
+        // Scanned only when they differ: tests build without
+        // optimization, where a byte-by-byte scan is slow.
+        guard plain != popping else { return }
+        // A channel moving by more than this is a change; rendering can
+        // vary by a few levels from run to run.
+        let changed = zip(plain, popping).filter { abs(Int($0) - Int($1)) > 32 }.count
+        #expect(changed == 0)
     }
 }

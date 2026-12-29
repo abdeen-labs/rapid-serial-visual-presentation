@@ -155,21 +155,19 @@ struct ReaderHeaderTests {
 
     /// Faded text stays legible without nearing the word's own contrast, and
     /// reads equally quiet whichever tone is active.
-    @Test func fadedTextLandsNearThreeToOneInEveryTone() {
-        for tone in ReaderTextTone.allCases {
-            let faded = Self.contrastOnBlack(tone.textRGB, opacity: tone.fadedTextOpacity)
-            let word = Self.contrastOnBlack(tone.textRGB, opacity: 1)
-            #expect(faded >= 2.7 && faded <= 3.3, "\(tone.rawValue): \(faded)")
-            #expect(faded < word * 0.6, "\(tone.rawValue): \(faded) vs \(word)")
-        }
+    @Test(arguments: ReaderTextTone.allCases)
+    func fadedTextLandsNearThreeToOneInEveryTone(tone: ReaderTextTone) {
+        let faded = Self.contrastOnBlack(tone.textRGB, opacity: tone.fadedTextOpacity)
+        let word = Self.contrastOnBlack(tone.textRGB, opacity: 1)
+        #expect(faded >= 2.7 && faded <= 3.3, "\(tone.rawValue): \(faded)")
+        #expect(faded < word * 0.6, "\(tone.rawValue): \(faded) vs \(word)")
     }
 
     /// Dim text stays just visible against the background and reads equally
     /// faint whichever tone is active.
-    @Test func dimTextLandsNearOnePointThreeToOneInEveryTone() {
-        for tone in ReaderTextTone.allCases {
-            let dim = Self.contrastOnBlack(tone.textRGB, opacity: tone.dimTextOpacity)
-            #expect(dim >= 1.2 && dim <= 1.4, "\(tone.rawValue): \(dim)")
-        }
+    @Test(arguments: ReaderTextTone.allCases)
+    func dimTextLandsNearOnePointThreeToOneInEveryTone(tone: ReaderTextTone) {
+        let dim = Self.contrastOnBlack(tone.textRGB, opacity: tone.dimTextOpacity)
+        #expect(dim >= 1.2 && dim <= 1.4, "\(tone.rawValue): \(dim)")
     }
 }

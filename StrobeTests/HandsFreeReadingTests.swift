@@ -164,11 +164,10 @@ struct HandsFreeReadingTests {
         #expect(Self.swipe(of: .reading, in: Self.handsFree, landedOnReading: true, isAdjustingSpeed: true) == nil)
     }
 
-    @Test func aSwipeStaysTheSwipeItIs() {
-        for mode in [ReaderTouch.Mode.scrubbing, .scrubbingMidRead(handsFree: true), .twoFinger] {
-            #expect(Self.swipe(of: mode, in: Self.holdPaused, landedOnReading: true) == nil)
-            #expect(Self.swipe(of: mode, in: Self.handsFree, landedOnReading: true) == nil)
-        }
+    @Test(arguments: [ReaderTouch.Mode.scrubbing, .scrubbingMidRead(handsFree: true), .twoFinger])
+    func aSwipeStaysTheSwipeItIs(mode: ReaderTouch.Mode) {
+        #expect(Self.swipe(of: mode, in: Self.holdPaused, landedOnReading: true) == nil)
+        #expect(Self.swipe(of: mode, in: Self.handsFree, landedOnReading: true) == nil)
     }
 
     @Test func nothingSwipesOverTheCompletionCard() {
@@ -204,12 +203,9 @@ struct HandsFreeReadingTests {
 
     // MARK: - Cancellation
 
-    @Test func countedFingersLeaveCancellationToCleanUpOnly() {
-        for mode in Self.allModes {
-            for situation in [Self.holdPaused, Self.holding, Self.handsFree, Self.tapPaused, Self.tapPlaying] {
-                #expect(ReaderTouch.cancellation(of: mode, in: situation, detection: .counted) == .unchanged)
-            }
-        }
+    @Test(arguments: Self.allModes, [Self.holdPaused, Self.holding, Self.handsFree, Self.tapPaused, Self.tapPlaying])
+    func countedFingersLeaveCancellationToCleanUpOnly(mode: ReaderTouch.Mode, situation: ReaderTouch.Situation) {
+        #expect(ReaderTouch.cancellation(of: mode, in: situation, detection: .counted) == .unchanged)
     }
 
     @Test func inferredCancellationActsAsASecondFinger() {

@@ -37,28 +37,25 @@ struct AcknowledgementsTests {
 
     /// Each text is the whole license, from its title or first clause to
     /// its last.
-    @Test func licenseTextsAreWhole() {
-        let ends: [(Acknowledgements.License, first: String, last: String)] = [
-            (.apache2, "Apache License\nVersion 2.0, January 2004", "END OF TERMS AND CONDITIONS"),
-            (.mit, "Permission is hereby granted, free of charge", "OTHER DEALINGS IN THE SOFTWARE."),
-            (.bsd2, "Redistribution and use in source and binary forms", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."),
-            (.ofl, "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007", "OTHER DEALINGS IN THE FONT SOFTWARE."),
-            (.paraType, "ParaType Free Font Licensing Agreement", "DEALINGS IN THE FONT SOFTWARE."),
-        ]
-        for (license, first, last) in ends {
-            #expect(license.text.hasPrefix(first), "\(license)")
-            #expect(license.text.hasSuffix(last), "\(license)")
-        }
+    @Test(arguments: [
+        (Acknowledgements.License.apache2, "Apache License\nVersion 2.0, January 2004", "END OF TERMS AND CONDITIONS"),
+        (.mit, "Permission is hereby granted, free of charge", "OTHER DEALINGS IN THE SOFTWARE."),
+        (.bsd2, "Redistribution and use in source and binary forms", "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."),
+        (.ofl, "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007", "OTHER DEALINGS IN THE FONT SOFTWARE."),
+        (.paraType, "ParaType Free Font Licensing Agreement", "DEALINGS IN THE FONT SOFTWARE."),
+    ])
+    func licenseTextsAreWhole(license: Acknowledgements.License, first: String, last: String) {
+        #expect(license.text.hasPrefix(first))
+        #expect(license.text.hasSuffix(last))
     }
 
     /// Paragraphs are single lines, so the text wraps to the screen rather
     /// than at the upstream file's 70-odd columns.
-    @Test func licenseParagraphsAreNotHardWrapped() {
-        for license in [Acknowledgements.License.apache2, .mit, .bsd2, .ofl, .paraType] {
-            let longest = license.text.split(separator: "\n").map(\.count).max() ?? 0
-            #expect(longest > 200, "\(license)")
-            #expect(!license.text.contains("\n\n\n"), "\(license)")
-        }
+    @Test(arguments: [Acknowledgements.License.apache2, .mit, .bsd2, .ofl, .paraType])
+    func licenseParagraphsAreNotHardWrapped(license: Acknowledgements.License) {
+        let longest = license.text.split(separator: "\n").map(\.count).max() ?? 0
+        #expect(longest > 200)
+        #expect(!license.text.contains("\n\n\n"))
     }
 
     // MARK: - What the app ships

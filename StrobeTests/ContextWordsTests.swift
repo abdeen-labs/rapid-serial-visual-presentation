@@ -46,27 +46,25 @@ struct ContextWordsTests {
 
     /// The default, while playing, is each tone's dim text, as before the
     /// setting; paused, they're readable in the tone's faded text.
-    @Test func defaultOpacityIsDimWhilePlayingAndFadedWhilePaused() {
+    @Test(arguments: ReaderTextTone.allCases)
+    func defaultOpacityIsDimWhilePlayingAndFadedWhilePaused(tone: ReaderTextTone) {
         let level = ReaderSettings.Defaults.contextWordsOpacity
-        for tone in ReaderTextTone.allCases {
-            #expect(ContextWords.opacity(isPlaying: true, level: level, tone: tone) == tone.dimTextOpacity, "\(tone.rawValue)")
-            #expect(ContextWords.opacity(isPlaying: false, level: level, tone: tone) == tone.fadedTextOpacity, "\(tone.rawValue)")
-        }
+        #expect(ContextWords.opacity(isPlaying: true, level: level, tone: tone) == tone.dimTextOpacity)
+        #expect(ContextWords.opacity(isPlaying: false, level: level, tone: tone) == tone.fadedTextOpacity)
     }
 
     /// Raised past faded text, they show as brightly while paused as while
     /// playing: pausing never makes them harder to read.
-    @Test func pausedOpacityIsNeverBelowPlaying() {
-        for tone in ReaderTextTone.allCases {
-            for level in stride(from: 0.0, through: 1.0, by: 0.05) {
-                let playing = ContextWords.opacity(isPlaying: true, level: level, tone: tone)
-                let paused = ContextWords.opacity(isPlaying: false, level: level, tone: tone)
-                #expect(playing == tone.opacity(level: level), "\(tone.rawValue), \(level)")
-                #expect(paused >= tone.fadedTextOpacity, "\(tone.rawValue), \(level)")
-                #expect(paused >= playing, "\(tone.rawValue), \(level)")
-            }
-            #expect(ContextWords.opacity(isPlaying: false, level: 1, tone: tone) == 1, "\(tone.rawValue)")
+    @Test(arguments: ReaderTextTone.allCases)
+    func pausedOpacityIsNeverBelowPlaying(tone: ReaderTextTone) {
+        for level in stride(from: 0.0, through: 1.0, by: 0.05) {
+            let playing = ContextWords.opacity(isPlaying: true, level: level, tone: tone)
+            let paused = ContextWords.opacity(isPlaying: false, level: level, tone: tone)
+            #expect(playing == tone.opacity(level: level), "\(tone.rawValue), \(level)")
+            #expect(paused >= tone.fadedTextOpacity, "\(tone.rawValue), \(level)")
+            #expect(paused >= playing, "\(tone.rawValue), \(level)")
         }
+        #expect(ContextWords.opacity(isPlaying: false, level: 1, tone: tone) == 1)
     }
 
     // MARK: - Rendering
@@ -255,67 +253,65 @@ struct ContextWordsTests {
     /// In every tone the neighbours are fainter than the word, and none of
     /// their pixels takes the anchor letter's red.
     @MainActor
-    @Test func contextIsDimmerThanTheWordAndHasNoAnchorLetter() throws {
+    @Test(arguments: ReaderTextTone.allCases)
+    func contextIsDimmerThanTheWordAndHasNoAnchorLetter(tone: ReaderTextTone) throws {
         let defaults = try Self.isolatedDefaults()
-        for tone in ReaderTextTone.allCases {
-            defaults.set(tone.rawValue, forKey: ReaderTextTone.storageKey)
-            let alone = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: nil, defaults: defaults))
-            let beside = try Self.settledRender(Stage(
-                word: "reading", fontSize: 40, context: .init(previous: "was", next: "slowly"), defaults: defaults
-            ))
-            let word = try #require(Self.inkColumns(alone), "\(tone.rawValue)")
-            var brightestWord = 0
-            var brightestContext = 0
-            var reddish = 0
-            for y in 0..<beside.height {
-                for x in 0..<beside.width {
-                    let ink = beside.ink(x, y)
-                    if word.contains(x) {
-                        brightestWord = max(brightestWord, ink)
-                    } else {
-                        brightestContext = max(brightestContext, ink)
-                        let pixel = beside.channels(x, y)
-                        if pixel.red - max(pixel.green, pixel.blue) > 60 { reddish += 1 }
-                    }
+        defaults.set(tone.rawValue, forKey: ReaderTextTone.storageKey)
+        let alone = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: nil, defaults: defaults))
+        let beside = try Self.settledRender(Stage(
+            word: "reading", fontSize: 40, context: .init(previous: "was", next: "slowly"), defaults: defaults
+        ))
+        let word = try #require(Self.inkColumns(alone))
+        var brightestWord = 0
+        var brightestContext = 0
+        var reddish = 0
+        for y in 0..<beside.height {
+            for x in 0..<beside.width {
+                let ink = beside.ink(x, y)
+                if word.contains(x) {
+                    brightestWord = max(brightestWord, ink)
+                } else {
+                    brightestContext = max(brightestContext, ink)
+                    let pixel = beside.channels(x, y)
+                    if pixel.red - max(pixel.green, pixel.blue) > 60 { reddish += 1 }
                 }
             }
-            #expect(brightestContext > Self.inkThreshold, "\(tone.rawValue): no context drawn")
-            #expect(brightestContext < brightestWord, "\(tone.rawValue)")
-            #expect(reddish == 0, "\(tone.rawValue)")
         }
+        #expect(brightestContext > Self.inkThreshold, "\(tone.rawValue): no context drawn")
+        #expect(brightestContext < brightestWord)
+        #expect(reddish == 0)
     }
 
     /// Dimmed, as during playback, the neighbours in every tone are still
     /// drawn but stay under the text threshold, well below their paused
     /// brightness, and the word's pixels don't change.
     @MainActor
-    @Test func dimmedContextIsBarelyVisibleAndLeavesTheWordAlone() throws {
+    @Test(arguments: ReaderTextTone.allCases)
+    func dimmedContextIsBarelyVisibleAndLeavesTheWordAlone(tone: ReaderTextTone) throws {
         let defaults = try Self.isolatedDefaults()
         let context = ContextWords.Neighbors(previous: "was", next: "slowly")
-        for tone in ReaderTextTone.allCases {
-            defaults.set(tone.rawValue, forKey: ReaderTextTone.storageKey)
-            let alone = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: nil, defaults: defaults))
-            let paused = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: context, defaults: defaults))
-            let dimmed = try Self.settledRender(Stage(
-                word: "reading", fontSize: 40, context: context, isDimmed: true, defaults: defaults
-            ))
-            let word = try #require(Self.inkColumns(alone), "\(tone.rawValue)")
-            var brightestPaused = 0
-            var brightestDimmed = 0
-            for y in 0..<dimmed.height {
-                for x in 0..<dimmed.width where !word.contains(x) {
-                    // The word's anti-aliased edge reaches into the columns
-                    // beside it at up to `inkThreshold`.
-                    let wordEdge = alone.ink(x, y)
-                    brightestPaused = max(brightestPaused, paused.ink(x, y) - wordEdge)
-                    brightestDimmed = max(brightestDimmed, dimmed.ink(x, y) - wordEdge)
-                }
+        defaults.set(tone.rawValue, forKey: ReaderTextTone.storageKey)
+        let alone = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: nil, defaults: defaults))
+        let paused = try Self.settledRender(Stage(word: "reading", fontSize: 40, context: context, defaults: defaults))
+        let dimmed = try Self.settledRender(Stage(
+            word: "reading", fontSize: 40, context: context, isDimmed: true, defaults: defaults
+        ))
+        let word = try #require(Self.inkColumns(alone))
+        var brightestPaused = 0
+        var brightestDimmed = 0
+        for y in 0..<dimmed.height {
+            for x in 0..<dimmed.width where !word.contains(x) {
+                // The word's anti-aliased edge reaches into the columns
+                // beside it at up to `inkThreshold`.
+                let wordEdge = alone.ink(x, y)
+                brightestPaused = max(brightestPaused, paused.ink(x, y) - wordEdge)
+                brightestDimmed = max(brightestDimmed, dimmed.ink(x, y) - wordEdge)
             }
-            #expect(brightestDimmed > 16, "\(tone.rawValue): no context drawn")
-            #expect(brightestDimmed < Self.inkThreshold, "\(tone.rawValue): \(brightestDimmed)")
-            #expect(brightestDimmed * 2 < brightestPaused, "\(tone.rawValue): \(brightestDimmed) vs \(brightestPaused)")
-            let changed = Self.changedPixels(paused, dimmed)
-            #expect(changed.allSatisfy { !word.contains($0.x) }, "\(tone.rawValue): dimming changed the word")
         }
+        #expect(brightestDimmed > 16, "\(tone.rawValue): no context drawn")
+        #expect(brightestDimmed < Self.inkThreshold, "\(tone.rawValue): \(brightestDimmed)")
+        #expect(brightestDimmed * 2 < brightestPaused, "\(tone.rawValue): \(brightestDimmed) vs \(brightestPaused)")
+        let changed = Self.changedPixels(paused, dimmed)
+        #expect(changed.allSatisfy { !word.contains($0.x) }, "\(tone.rawValue): dimming changed the word")
     }
 }

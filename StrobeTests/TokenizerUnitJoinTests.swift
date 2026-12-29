@@ -456,12 +456,11 @@ struct TokenizerUnitJoinTests {
         #expect(WordView.redIndex(of: "2000–1500 BCE") == 3)
     }
 
-    @Test func orpAnchorNeverLandsOnTheSpaceOrPunctuation() {
-        for word in ["2000 BCE", "5 PM", "1 AH;", "(27 BCE–", "10:30 p.m.", "A.D. 79.", "10,000 B.C.E.,"] {
-            let index = WordView.redIndex(of: word)
-            let anchor = word[word.index(word.startIndex, offsetBy: index)]
-            #expect(anchor.isLetter || anchor.isNumber, "anchor of \(word) is '\(anchor)'")
-        }
+    @Test(arguments: ["2000 BCE", "5 PM", "1 AH;", "(27 BCE–", "10:30 p.m.", "A.D. 79.", "10,000 B.C.E.,"])
+    func orpAnchorNeverLandsOnTheSpaceOrPunctuation(word: String) {
+        let index = WordView.redIndex(of: word)
+        let anchor = word[word.index(word.startIndex, offsetBy: index)]
+        #expect(anchor.isLetter || anchor.isNumber, "anchor of \(word) is '\(anchor)'")
     }
 
     @Test func orpAnchorCountsDigitsLikeLetters() {

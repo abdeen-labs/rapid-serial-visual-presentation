@@ -35,31 +35,23 @@ struct StrobeTests {
     }
 
     @Test func epubExtractionFailsForMissingFile() {
-        do {
-            _ = try DocumentImportPipeline.extractWordsAndChapters(
+        // Opening the archive fails before there is an EPUB to extract.
+        let error = #expect(throws: CocoaError.self) {
+            try DocumentImportPipeline.extractWordsAndChapters(
                 from: URL(fileURLWithPath: "/tmp/nonexistent.epub"),
                 detectedContentType: .epub
             )
-            Issue.record("Expected EPUB extraction to throw an error for a missing file.")
-        } catch let error as DocumentImportError {
-            #expect(error == .epubExtractionFailed)
-        } catch {
-            // Any error is acceptable for a missing file
         }
+        #expect(error?.code == .fileReadNoSuchFile)
     }
 
     @Test func unknownExtractionTypeThrowsUnsupportedTypeError() {
         // .txt is now a supported plain-text import — use a genuinely
         // unsupported extension.
-        do {
-            _ = try DocumentImportPipeline.extractWordsAndChapters(
+        #expect(throws: DocumentImportError.unsupportedFileType) {
+            try DocumentImportPipeline.extractWordsAndChapters(
                 from: URL(fileURLWithPath: "/tmp/book.jpg")
             )
-            Issue.record("Expected unknown type to throw unsupported-file-type error.")
-        } catch let error as DocumentImportError {
-            #expect(error == .unsupportedFileType)
-        } catch {
-            Issue.record("Unexpected error type: \(error)")
         }
     }
 
@@ -131,19 +123,17 @@ struct StrobeTests {
     /// The default threshold (1) must reproduce the historical behavior for
     /// every token shape, including punctuation-only tokens like an em-dash
     /// (0 letters, so it clears no threshold but keeps its 0.2 bonus).
-    @Test func smartTimingMinimumLengthOfOneMatchesLegacyBehavior() {
-        let expected: [(word: String, multiplier: Double)] = [
-            ("a", 1.04),                     // 1 letter
-            ("cat", 1.12),                   // 3 letters
-            ("and,", 1.32),                  // 3 letters + punctuation bonus
-            ("reading.", 1.48),              // 7 letters + punctuation bonus
-            ("—", 1.2),                      // 0 letters, punctuation bonus only
-            ("characteristically", 1.72),    // 18 letters
-        ]
-        for (word, multiplier) in expected {
-            let gated = RSVPEngine.smartTimingMultiplier(for: word, minimumWordLength: 1)
-            #expect(abs(gated - multiplier) < 0.0001, "mismatch for \(word)")
-        }
+    @Test(arguments: [
+        ("a", 1.04),                     // 1 letter
+        ("cat", 1.12),                   // 3 letters
+        ("and,", 1.32),                  // 3 letters + punctuation bonus
+        ("reading.", 1.48),              // 7 letters + punctuation bonus
+        ("—", 1.2),                      // 0 letters, punctuation bonus only
+        ("characteristically", 1.72),    // 18 letters
+    ])
+    func smartTimingMinimumLengthOfOneMatchesLegacyBehavior(word: String, multiplier: Double) {
+        let gated = RSVPEngine.smartTimingMultiplier(for: word, minimumWordLength: 1)
+        #expect(abs(gated - multiplier) < 0.0001)
     }
 
     // MARK: - RSVPEngine playback
@@ -717,11 +707,10 @@ struct StrobeTests {
         #expect(WordView.orpLetterPosition(letterCount: 20) == 4)
     }
 
-    @Test func orpLetterPositionStaysLeftOfCenterForLongWords() {
-        for letterCount in 4...30 {
-            let pos = WordView.orpLetterPosition(letterCount: letterCount)
-            #expect(pos < letterCount / 2, "ORP for \(letterCount)-letter word should sit left of center")
-        }
+    @Test(arguments: 4...30)
+    func orpLetterPositionStaysLeftOfCenterForLongWords(letterCount: Int) {
+        let pos = WordView.orpLetterPosition(letterCount: letterCount)
+        #expect(pos < letterCount / 2, "ORP for \(letterCount)-letter word should sit left of center")
     }
 
     /// The ORP centering offset shifts the word sideways after it has been
@@ -1192,16 +1181,11 @@ struct StrobeTests {
     // MARK: - PDF error propagation
 
     @Test func pdfExtractionThrowsForInvalidFile() {
-        do {
-            _ = try DocumentImportPipeline.extractWordsAndChapters(
+        #expect(throws: DocumentImportError.pdfLoadFailed) {
+            try DocumentImportPipeline.extractWordsAndChapters(
                 from: URL(fileURLWithPath: "/tmp/nonexistent.pdf"),
                 detectedContentType: .pdf
             )
-            Issue.record("Expected PDF extraction to throw an error for a missing file.")
-        } catch let error as DocumentImportError {
-            #expect(error == .pdfLoadFailed)
-        } catch {
-            Issue.record("Unexpected error type: \(error)")
         }
     }
 
@@ -1445,14 +1429,13 @@ struct StrobeTests {
         #expect(Tokenizer.tokenize(preserved) == Tokenizer.tokenize(TextCleaner.cleanText(input, level: .standard)))
     }
 
-    @Test func epubEmptyAndTrailingAnchorsDoNotPointIntoTheNextFile() {
-        for source in ["<body><a id='empty'/></body>", "<body>words<a id='empty'/></body>"] {
-            let content = EPUBContent.parse(Data(source.utf8))
-            var words: [String] = []
-            var carry: String?
-            let positions = content.appendWords(cleanedText: content.text, into: &words, carry: &carry)
-            #expect(positions[content.anchors["empty"]!] == nil)
-        }
+    @Test(arguments: ["<body><a id='empty'/></body>", "<body>words<a id='empty'/></body>"])
+    func epubEmptyAndTrailingAnchorsDoNotPointIntoTheNextFile(source: String) {
+        let content = EPUBContent.parse(Data(source.utf8))
+        var words: [String] = []
+        var carry: String?
+        let positions = content.appendWords(cleanedText: content.text, into: &words, carry: &carry)
+        #expect(positions[content.anchors["empty"]!] == nil)
     }
 
     // MARK: - ZIP test helpers
@@ -2055,11 +2038,8 @@ struct StrobeTests {
         let epubURL = tempDir.appendingPathComponent("drm.epub")
         try buildZIPWithCentralDirectory(entries: entries).write(to: epubURL)
 
-        do {
-            _ = try EPUBTextExtractor.extractWordsAndChapters(from: epubURL)
-            Issue.record("Expected DRM-protected EPUB to be rejected.")
-        } catch let error as DocumentImportError {
-            #expect(error == .epubDRMProtected)
+        #expect(throws: DocumentImportError.epubDRMProtected) {
+            try EPUBTextExtractor.extractWordsAndChapters(from: epubURL)
         }
     }
 
@@ -2223,11 +2203,8 @@ struct StrobeTests {
         #expect(result.words.contains("gamma"))
         #expect(result.words.contains("epsilon"))
         // Page 1's words precede page 2's.
-        if let alphaIndex = result.words.firstIndex(of: "alpha"),
-           let deltaIndex = result.words.firstIndex(of: "delta") {
-            #expect(alphaIndex < deltaIndex)
-        } else {
-            Issue.record("Expected words from both pages to be extracted.")
-        }
+        let alphaIndex = try #require(result.words.firstIndex(of: "alpha"))
+        let deltaIndex = try #require(result.words.firstIndex(of: "delta"))
+        #expect(alphaIndex < deltaIndex)
     }
 }

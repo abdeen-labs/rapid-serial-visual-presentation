@@ -226,12 +226,10 @@ struct ReadingPaceTests {
 
     /// A factor that can't be right plays at the plain base speed.
     @MainActor
-    @Test func unusablePaceFactorPlaysPlain() {
-        let unusable: [Double] = [0, -1, .nan, .infinity]
-        for factor in unusable {
-            let engine = Self.makeEngine(["plain"], wordsPerMinute: 300, paceFactor: factor, timing: Self.timing(), scores: nil)
-            #expect(abs(engine.nextInterval() - 0.2) < 1e-12, "\(factor)")
-        }
+    @Test(arguments: [0, -1, .nan, .infinity] as [Double])
+    func unusablePaceFactorPlaysPlain(factor: Double) {
+        let engine = Self.makeEngine(["plain"], wordsPerMinute: 300, paceFactor: factor, timing: Self.timing(), scores: nil)
+        #expect(abs(engine.nextInterval() - 0.2) < 1e-12)
     }
 
     /// Every term of a word's time scales with the base interval, so the

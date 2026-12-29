@@ -126,14 +126,13 @@ struct SyncAuthorTests {
 
     // MARK: - Records
 
-    @Test func authorRoundTripsThroughARecord() {
-        for author in ["Jane Doe", "طه حسين", SyncedAuthor.noAuthor, nil] {
-            let record = CKRecord(recordType: CloudSyncSchema.RecordType.book, recordID: book.recordID)
-            let fields = bookFields(author: author)
-            fields.write(to: record)
-            #expect(BookRecordFields(record: record) == fields)
-            #expect(BookRecordFields.author(in: record) == author)
-        }
+    @Test(arguments: ["Jane Doe", "طه حسين", SyncedAuthor.noAuthor, nil])
+    func authorRoundTripsThroughARecord(author: String?) {
+        let record = CKRecord(recordType: CloudSyncSchema.RecordType.book, recordID: book.recordID)
+        let fields = bookFields(author: author)
+        fields.write(to: record)
+        #expect(BookRecordFields(record: record) == fields)
+        #expect(BookRecordFields.author(in: record) == author)
     }
 
     @Test func anUpdateSendsOnlyItsKeys() throws {

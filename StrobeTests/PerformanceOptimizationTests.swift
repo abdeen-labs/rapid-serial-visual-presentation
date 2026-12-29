@@ -110,29 +110,27 @@ struct PerformanceOptimizationTests {
     }
 
     @MainActor
-    @Test func wordViewCachedMeasurementMatchesDirectMeasurement() {
-        let samples = ["the", "reading", "internationalization", "2000 BCE", "كتاب", "東京は", "—", ""]
-        for font in [ReaderFont.fraunces, .inter, .ptSerif] {
-            for size: CGFloat in [24, 48] {
-                for word in samples {
-                    let redIdx = WordView.redIndex(of: word)
-                    let before = String(word.prefix(redIdx))
-                    let anchor = redIdx < word.count ? String(word[word.index(word.startIndex, offsetBy: redIdx)]) : ""
-                    let after = redIdx + 1 < word.count ? String(word.suffix(word.count - redIdx - 1)) : ""
-                    let isArabic = word.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
-                    let measured = WordView.measuredWidths(
-                        for: word, before: before, anchor: anchor, after: after,
-                        isArabic: isArabic, font: font, fontSize: size
-                    )
-                    let repeated = WordView.measuredWidths(
-                        for: word, before: before, anchor: anchor, after: after,
-                        isArabic: isArabic, font: font, fontSize: size
-                    )
-                    #expect(measured == repeated)
-                    if !word.isEmpty {
-                        #expect(measured.before + measured.anchor + measured.after > 0)
-                    }
-                }
+    @Test(arguments: [ReaderFont.fraunces, .inter, .ptSerif], [
+        "the", "reading", "internationalization", "2000 BCE", "كتاب", "東京は", "—", "",
+    ])
+    func wordViewCachedMeasurementMatchesDirectMeasurement(font: ReaderFont, word: String) {
+        for size: CGFloat in [24, 48] {
+            let redIdx = WordView.redIndex(of: word)
+            let before = String(word.prefix(redIdx))
+            let anchor = redIdx < word.count ? String(word[word.index(word.startIndex, offsetBy: redIdx)]) : ""
+            let after = redIdx + 1 < word.count ? String(word.suffix(word.count - redIdx - 1)) : ""
+            let isArabic = word.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+            let measured = WordView.measuredWidths(
+                for: word, before: before, anchor: anchor, after: after,
+                isArabic: isArabic, font: font, fontSize: size
+            )
+            let repeated = WordView.measuredWidths(
+                for: word, before: before, anchor: anchor, after: after,
+                isArabic: isArabic, font: font, fontSize: size
+            )
+            #expect(measured == repeated, "\(size)pt")
+            if !word.isEmpty {
+                #expect(measured.before + measured.anchor + measured.after > 0, "\(size)pt")
             }
         }
     }

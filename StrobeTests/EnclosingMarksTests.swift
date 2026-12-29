@@ -379,27 +379,25 @@ struct EnclosingMarksTests {
 
     /// The default draws the marks in each tone's faded text, as before the
     /// setting.
-    @Test func defaultOpacityIsEachTonesFadedText() {
-        for tone in ReaderTextTone.allCases {
-            let opacity = tone.opacity(level: ReaderSettings.Defaults.enclosingMarksOpacity)
-            #expect(opacity == tone.fadedTextOpacity, "\(tone.rawValue)")
-        }
+    @Test(arguments: ReaderTextTone.allCases)
+    func defaultOpacityIsEachTonesFadedText(tone: ReaderTextTone) {
+        let opacity = tone.opacity(level: ReaderSettings.Defaults.enclosingMarksOpacity)
+        #expect(opacity == tone.fadedTextOpacity)
     }
 
     /// From the tone's dim text, faint but visible, up to its full text
     /// color, brightening at every step.
-    @Test func opacityRunsFromDimTextToTheFullTextColor() {
-        for tone in ReaderTextTone.allCases {
-            #expect(tone.opacity(level: 0) == tone.dimTextOpacity, "\(tone.rawValue)")
-            #expect(tone.opacity(level: 1) == 1, "\(tone.rawValue)")
-            #expect(tone.opacity(level: -1) == tone.dimTextOpacity, "\(tone.rawValue)")
-            #expect(tone.opacity(level: 2) == 1, "\(tone.rawValue)")
+    @Test(arguments: ReaderTextTone.allCases)
+    func opacityRunsFromDimTextToTheFullTextColor(tone: ReaderTextTone) {
+        #expect(tone.opacity(level: 0) == tone.dimTextOpacity)
+        #expect(tone.opacity(level: 1) == 1)
+        #expect(tone.opacity(level: -1) == tone.dimTextOpacity)
+        #expect(tone.opacity(level: 2) == 1)
 
-            let opacities = stride(from: 0.0, through: 1.0, by: 0.05).map {
-                tone.opacity(level: $0)
-            }
-            #expect(zip(opacities, opacities.dropFirst()).allSatisfy { $0 < $1 }, "\(tone.rawValue)")
+        let opacities = stride(from: 0.0, through: 1.0, by: 0.05).map {
+            tone.opacity(level: $0)
         }
+        #expect(zip(opacities, opacities.dropFirst()).allSatisfy { $0 < $1 })
     }
 
     // Measured reader chrome, as in ReaderLayoutTests.
@@ -431,13 +429,12 @@ struct EnclosingMarksTests {
     }
 
     /// Down to a zoomed iPhone SE, which shrinks them at the largest sizes.
-    @Test func marksShowOnPortraitPhonesAtEveryTextSize() {
-        for (boundsHeight, topInset, bottomInset): (CGFloat, CGFloat, CGFloat) in [(759, 59, 34), (667, 0, 0), (568, 0, 0)] {
-            for size in Self.textSizes {
-                let room = Self.room(boundsHeight: boundsHeight, topInset: topInset, bottomInset: bottomInset, fontSize: size)
-                #expect(EnclosingMarksLayout.metrics(wordFontSize: size, clearHalfHeight: room) != nil,
-                        "phone \(boundsHeight), size \(size)")
-            }
+    @Test(arguments: [(759, 59, 34), (667, 0, 0), (568, 0, 0)] as [(CGFloat, CGFloat, CGFloat)])
+    func marksShowOnPortraitPhonesAtEveryTextSize(boundsHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat) {
+        for size in Self.textSizes {
+            let room = Self.room(boundsHeight: boundsHeight, topInset: topInset, bottomInset: bottomInset, fontSize: size)
+            #expect(EnclosingMarksLayout.metrics(wordFontSize: size, clearHalfHeight: room) != nil,
+                    "phone \(boundsHeight), size \(size)")
         }
     }
 

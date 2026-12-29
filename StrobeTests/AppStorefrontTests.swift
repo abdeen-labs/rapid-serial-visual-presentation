@@ -15,10 +15,9 @@ struct AppStorefrontTests {
         #expect(!offers(storefront: "CHN", deviceRegion: "CN"))
     }
 
-    @Test func otherStorefrontsOfferIt() {
-        for storefront in ["USA", "GBR", "JPN", "SGP", "HKG", "MAC", "TWN"] {
-            #expect(offers(storefront: storefront, deviceRegion: nil), "\(storefront)")
-        }
+    @Test(arguments: ["USA", "GBR", "JPN", "SGP", "HKG", "MAC", "TWN"])
+    func otherStorefrontsOfferIt(storefront: String) {
+        #expect(offers(storefront: storefront, deviceRegion: nil))
     }
 
     @Test func theStorefrontOutranksTheDeviceRegion() {

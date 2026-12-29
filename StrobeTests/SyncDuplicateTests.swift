@@ -76,7 +76,7 @@ struct SyncDuplicateTests {
     }
 
     /// The origins of `a` and `b` as device A sees them, then as device B does.
-    private let bothSides: [(Origin, Origin)] = [(.importedHere, .fromICloud), (.fromICloud, .importedHere)]
+    private static let bothSides: [(Origin, Origin)] = [(.importedHere, .fromICloud), (.fromICloud, .importedHere)]
 
     /// `a` imported on device A at 0 min and uploaded at 10; `b` imported
     /// on device B at 1 min and uploaded at 11. Neither device had the
@@ -90,23 +90,22 @@ struct SyncDuplicateTests {
 
     // MARK: - Which copy stays
 
-    @Test func bothDevicesKeepTheCopyWithTheSmallerID() {
+    @Test(arguments: Self.bothSides)
+    func bothDevicesKeepTheCopyWithTheSmallerID(aOrigin: CloudSyncLedger.Entry.Origin, bOrigin: CloudSyncLedger.Entry.Origin) {
         let read = position(80, read: minutes(12))
-        for origins in bothSides {
-            var copies = pair(aOrigin: origins.0, bOrigin: origins.1)
-            copies[1].position = read
-            var ledger = makeLedger(for: copies)
+        var copies = pair(aOrigin: aOrigin, bOrigin: bOrigin)
+        copies[1].position = read
+        var ledger = makeLedger(for: copies)
 
-            let plan = ledger.reconcile(documents(copies), now: minutes(20))
-            #expect(plan.removals == [b])
-            // Its records are in iCloud, so the deletion is sent.
-            #expect(plan.deletes == records(of: b))
-            // The copy that stays takes its reading and sends it.
-            #expect(plan.positionUpdates == [a: read])
-            #expect(plan.saves == [CloudRecordKey(.state, a)])
-            #expect(ledger.entry(for: b) == nil)
-            #expect(ledger.entry(for: a)?.removal == nil)
-        }
+        let plan = ledger.reconcile(documents(copies), now: minutes(20))
+        #expect(plan.removals == [b])
+        // Its records are in iCloud, so the deletion is sent.
+        #expect(plan.deletes == records(of: b))
+        // The copy that stays takes its reading and sends it.
+        #expect(plan.positionUpdates == [a: read])
+        #expect(plan.saves == [CloudRecordKey(.state, a)])
+        #expect(ledger.entry(for: b) == nil)
+        #expect(ledger.entry(for: a)?.removal == nil)
     }
 
     @Test func deviceThatImportedNeitherLeavesThePairAlone() {
@@ -131,19 +130,18 @@ struct SyncDuplicateTests {
         #expect(withThird.reconcile(documents(three), now: minutes(20)).removals.isEmpty)
     }
 
-    @Test func copyImportedAfterTheOtherReachedICloudStays() {
+    @Test(arguments: Self.bothSides)
+    func copyImportedAfterTheOtherReachedICloudStays(aOrigin: CloudSyncLedger.Entry.Origin, bOrigin: CloudSyncLedger.Entry.Origin) {
         // b was imported at 30 min, with a in iCloud since 10: next to it on
         // purpose, as far as sync can tell.
-        for origins in bothSides {
-            let copies = [
-                Copy(id: a, origin: origins.0, added: t0, uploaded: minutes(10)),
-                Copy(id: b, origin: origins.1, added: minutes(30), uploaded: minutes(31)),
-            ]
-            var ledger = makeLedger(for: copies)
-            let plan = ledger.reconcile(documents(copies), now: minutes(40))
-            #expect(plan.removals.isEmpty)
-            #expect(plan.deletes.isEmpty)
-        }
+        let copies = [
+            Copy(id: a, origin: aOrigin, added: t0, uploaded: minutes(10)),
+            Copy(id: b, origin: bOrigin, added: minutes(30), uploaded: minutes(31)),
+        ]
+        var ledger = makeLedger(for: copies)
+        let plan = ledger.reconcile(documents(copies), now: minutes(40))
+        #expect(plan.removals.isEmpty)
+        #expect(plan.deletes.isEmpty)
     }
 
     @Test func copyOfUnknownOriginHoldsItsTitleBack() {

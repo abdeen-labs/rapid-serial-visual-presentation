@@ -11,7 +11,7 @@ struct ReaderLayoutTests {
     private static let bottomBarWithChapters: CGFloat = 166
 
     /// Safe-area height and insets for one screen or window.
-    private struct Container {
+    struct Container {
         let boundsHeight: CGFloat
         let topInset: CGFloat
         let bottomInset: CGFloat
@@ -56,24 +56,22 @@ struct ReaderLayoutTests {
         #expect(fraction >= 0.45)
     }
 
-    @Test func wordRestsOnTheFixationLineOfTheFullContainer() {
+    @Test(arguments: [Container.dynamicIslandPhone, .homeButtonPhone, .largePad])
+    func wordRestsOnTheFixationLineOfTheFullContainer(container: Container) {
         let slot = Self.wordSlotHeight(fontSize: 40)
-        for container in [Container.dynamicIslandPhone, .homeButtonPhone, .largePad] {
-            let center = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBar)
-            let expected = container.fullHeight * ReaderStageLayout.fixationFraction
-            #expect(abs(center - expected) < 0.001)
-        }
+        let center = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBar)
+        let expected = container.fullHeight * ReaderStageLayout.fixationFraction
+        #expect(abs(center - expected) < 0.001)
     }
 
     /// Documents with and without chapter navigation have different bottom
     /// bar heights but must share one fixation line.
-    @Test func wordPositionIgnoresChapterNavigation() {
+    @Test(arguments: [Container.dynamicIslandPhone, .homeButtonPhone, .largePad])
+    func wordPositionIgnoresChapterNavigation(container: Container) {
         let slot = Self.wordSlotHeight(fontSize: 40)
-        for container in [Container.dynamicIslandPhone, .homeButtonPhone, .largePad] {
-            let plain = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBar)
-            let chaptered = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBarWithChapters)
-            #expect(plain == chaptered)
-        }
+        let plain = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBar)
+        let chaptered = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBarWithChapters)
+        #expect(plain == chaptered)
     }
 
     /// Only the full height matters — how it splits into safe area and
@@ -89,13 +87,12 @@ struct ReaderLayoutTests {
 
     /// The largest word slot (72pt) still lands on the line on the smallest
     /// phones, with chapter navigation showing.
-    @Test func largestWordFitsOnSmallestPhonesWithoutYielding() {
+    @Test(arguments: [Container.homeButtonPhone, .zoomedHomeButtonPhone])
+    func largestWordFitsOnSmallestPhonesWithoutYielding(container: Container) {
         let slot = Self.wordSlotHeight(fontSize: 72)
-        for container in [Container.homeButtonPhone, .zoomedHomeButtonPhone] {
-            let center = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBarWithChapters)
-            let expected = container.fullHeight * ReaderStageLayout.fixationFraction
-            #expect(abs(center - expected) < 0.001)
-        }
+        let center = Self.centerInContainer(container, contentHeight: slot, bottomBar: Self.bottomBarWithChapters)
+        let expected = container.fullHeight * ReaderStageLayout.fixationFraction
+        #expect(abs(center - expected) < 0.001)
     }
 
     /// Accessibility text sizes grow the bars; the word gives way by exactly
