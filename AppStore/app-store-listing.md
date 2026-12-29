@@ -164,3 +164,25 @@ Fixes:
 • Articles with collapsed sections, like mobile Wikipedia pages, now import in full.
 • New Text, Import File, and Add Article are back in the iPad File menu along with their keyboard shortcuts.
 ```
+
+## What's New: Mac
+
+Covers 3.10 and 3.11, since 3.10 never came out on the Mac.
+
+```
+• A New Look: Every book lights the window in the color of its cover, from the library to the moment you finish it.
+• Cloth and Foil Covers: Books without a cover of their own get a cloth one, stamped with one of eight foil patterns. It's the same on all your devices.
+• Statistics at a Glance: Your reading time comes first, in large type, over new charts. Select a bar to see that day, month, or year.
+• Spotlight Search: Find documents in Spotlight by title or author and open them right where you left off (macOS 15 or later).
+• Ask Siri Naturally: Ask Siri to resume a book, check how much is left, or speed read text without needing an exact phrase (macOS 27.3 or later).
+• Clearer Long Sentences: Fixed a bug where Read Aloud garbled the start of long sentences on the newest Macs. If you already downloaded the voice, it will download a 49 MB update next time you use it.
+• Smaller Voice Download: On most Macs, the voice is now a 132 MB download, down from 162 MB.
+
+Fixes:
+• Background playback now saves your reading position as you listen, so you won't lose your place if the app closes.
+• Articles with collapsed sections, like mobile Wikipedia pages, now import in full.
+• Opening a book from the widget or a shortcut while you read another shows the right words.
+• The text view opens on your word.
+• The progress bar no longer sweeps when you pause.
+• Chart labels line up with their bars.
+```
