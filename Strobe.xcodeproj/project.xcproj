@@ -140,10 +140,10 @@
         }, {
           "kind": "script",
           "name": "Strip Unused FluidAudio Resources",
+          "log-environment-variables": true,
           "input-paths": [
             "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FluidAudio_LuxTtsG2pResources.bundle",
           ],
-          "log-environment-variables": true,
           "run-on-every-build": true,
           "shell": "/bin/sh",
           "script": "/bin/sh \"${SRCROOT}/Scripts/strip-unused-fluidaudio-resources.sh\"\n",
@@ -437,6 +437,6 @@
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
     "VALIDATE_PRODUCT[config=Release]": "YES",
   },
-  "last-upgrade": "27.0",
+  "last-upgrade": "27.3",
   "last-swift-update": "26.2",
 }
