@@ -1,0 +1,22 @@
+*.iml
+.gradle/
+/local.properties
+.idea/
+.DS_Store
+/build/
+*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+# Downloaded / locally built large native AARs (fetched by Gradle or build_android.sh)
+core-speech/libs/*.aar
+# Cloned voices and models for a personal build (see README)
+/personal-assets/
+# Generated copies from ../Strobe (single source of truth lives in Strobe/)
+core-design/build-generated-fonts/
+core-import/build-generated-assets/

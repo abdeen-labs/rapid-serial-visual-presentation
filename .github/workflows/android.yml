@@ -1,0 +1,43 @@
+name: Android Tests & Build
+
+on:
+  push:
+    branches: [main, android]
+    paths:
+      - "Android/**"
+      - "Strobe/Fonts/**"
+      - "Strobe/Import/ArticleExtractor.js"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "Android/**"
+      - "Strobe/Fonts/**"
+      - "Strobe/Import/ArticleExtractor.js"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch sherpa-onnx AAR
+        run: |
+          mkdir -p core-speech/libs
+          curl -sL -o core-speech/libs/sherpa-onnx-2.0.4.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+
+      - name: Run unit tests and assemble debug APK
+        run: ./gradlew testDebugUnitTest :core-engine:test assembleDebug --no-daemon
