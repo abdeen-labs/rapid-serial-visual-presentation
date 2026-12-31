@@ -1,6 +1,6 @@
 # App Store listing
 
-US English, for Strobe 3.11.
+US English. The descriptions are for the version after 3.11. Everything else, including What's New, is as submitted with 3.11.
 
 ## Name
 
@@ -29,9 +29,14 @@ Speed read PDFs, EPUBs, and articles one word at a time up to 1,000 WPM, or list
 ## Description: iPhone and iPad
 
 ```
-Speed read books, documents, and articles one word at a time, or listen with an on-device voice. Free, open source, and no ads, subscriptions, or accounts.
+Strobe is a free speed reading app for iPhone, iPad, and Mac. Read books, documents, and articles one word at a time, or listen with an on-device voice. No ads, subscriptions, or accounts.
 
-Strobe is an RSVP (Rapid Serial Visual Presentation) speed reader for iPhone, iPad, and Mac. Each word appears in one spot so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
+It uses Rapid Serial Visual Presentation (RSVP): each word appears in one spot, so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
+
+GOOD FOR
+• Textbooks, course readings, and research papers in PDF or Word.
+• DRM-free EPUB books.
+• Articles from Safari, and Markdown or Obsidian notes.
 
 HOLD TO READ
 • Hold to read, let go to pause.
@@ -84,7 +89,7 @@ PRIVACY
 No accounts, ads, analytics, or tracking. Your documents stay on your device, or in your private iCloud account with iCloud Sync enabled. Read Aloud runs locally, so your text never leaves your device.
 
 FREE & OPEN SOURCE
-Strobe is completely free, with no subscriptions or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
+Every feature is free, with no trial, import limit, daily cap, or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
 
 Note: Strobe cannot import DRM-protected EPUBs, password-protected PDFs, or scanned PDFs without a text layer. Read Aloud supports English text on iPhone and iPad models with 4 GB of memory or more.
 ```
@@ -92,9 +97,14 @@ Note: Strobe cannot import DRM-protected EPUBs, password-protected PDFs, or scan
 ## Description: Mac
 
 ```
-Speed read books, documents, and articles one word at a time, or listen with an on-device voice. Free, open source, and no ads, subscriptions, or accounts.
+Strobe is a free speed reading app for iPhone, iPad, and Mac. Read books, documents, and articles one word at a time, or listen with an on-device voice. No ads, subscriptions, or accounts.
 
-Strobe is an RSVP (Rapid Serial Visual Presentation) speed reader for iPhone, iPad, and Mac. Each word appears in one spot so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
+It uses Rapid Serial Visual Presentation (RSVP): each word appears in one spot, so your eyes stay still instead of scanning lines. Import PDF, EPUB, Word, RTF, HTML, Markdown, or plain-text files, share from Safari, add by URL, or paste text, then read at 100 to 1,000 WPM.
+
+GOOD FOR
+• Textbooks, course readings, and research papers in PDF or Word.
+• DRM-free EPUB books.
+• Articles from Safari, and Markdown or Obsidian notes.
 
 KEYBOARD & MOUSE CONTROLS
 • Press Space to play or pause, use arrow keys to step word by word, and press Option-Left Arrow to reread the sentence.
@@ -147,7 +157,7 @@ PRIVACY
 No accounts, ads, analytics, or tracking. Your documents stay on your Mac, or in your private iCloud account with iCloud Sync enabled. Read Aloud runs locally, so your text never leaves your Mac.
 
 FREE & OPEN SOURCE
-Strobe is completely free, with no subscriptions or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
+Every feature is free, with no trial, import limit, daily cap, or in-app purchases. The source code is on GitHub under the AGPL 3.0 license.
 
 Note: Strobe cannot import DRM-protected EPUBs, password-protected PDFs, or scanned PDFs without a text layer. Read Aloud supports English text.
 ```
