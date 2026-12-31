@@ -153,4 +153,4 @@ Issues and pull requests are welcome. Keep changes focused, include tests when y
 
 ## License
 
-Copyright 2026 Abdeen Industries. Licensed under the [GNU Affero General Public License v3.0](LICENSE): you can use, change, and share Strobe, and if you release something built from it, you have to publish its full source under the same license. The fonts, FluidAudio, cmark-gfm, and the Kokoro voice model keep their own licenses: see [Third-Party Notices](THIRD_PARTY_NOTICES.md), or Settings ▸ About ▸ Acknowledgements in the app.
+Copyright 2027 Abdeen Industries. Licensed under the [GNU Affero General Public License v3.0](LICENSE): you can use, change, and share Strobe, and if you release something built from it, you have to publish its full source under the same license. The fonts, FluidAudio, cmark-gfm, and the Kokoro voice model keep their own licenses: see [Third-Party Notices](THIRD_PARTY_NOTICES.md), or Settings ▸ About ▸ Acknowledgements in the app.
